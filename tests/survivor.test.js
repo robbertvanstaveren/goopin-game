@@ -39,3 +39,10 @@ test('the game can pose each joint and change bags independently', () => {
     expect(gltf.nodes.find((n) => n.name === name).translation[1]).toBeCloseTo(y, 4)
   }
 })
+
+test('the carrier hand has the grip pose used when switching bags', () => {
+  const hand = gltf.meshes.find((m) => m.name === '03 • Hands.R')
+  const index = hand.extras.targetNames.indexOf('Grip')
+  expect(index).toBeGreaterThanOrEqual(0)
+  expect(hand.primitives[0].targets[index].POSITION).toBeDefined()
+})

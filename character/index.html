@@ -21,10 +21,14 @@
           <button data-speed="0" aria-pressed="true">Idle</button>
           <button data-speed="3.2" aria-pressed="false">Walk</button>
           <button data-speed="5.3" aria-pressed="false">Run</button>
+          <button id="freeze" aria-pressed="false">Freeze pose</button>
         </section>
-        <button id="bag">Try backpack</button>
-        <button id="portrait">Close-up</button>
-        <button id="reset">Reset view</button>
+        <section aria-label="View and equipment">
+          <button id="bag">Try backpack</button>
+          <button id="portrait">Close-up</button>
+          <button id="hands">Hands</button>
+          <button id="reset">Reset view</button>
+        </section>
       </nav>
     </footer>
     <script type="module" src="/src/character.ts"></script>

@@ -28,20 +28,19 @@ async function studio() {
   camera.wheelDeltaPercentage = 0.055
   camera.panningSensibility = 750
   camera.attachControl(canvas, true)
-  const reset = () => {
-    camera.setTarget(new Vector3(0, 0.9, 0))
-    camera.alpha = -1.28
-    camera.beta = 1.43
-    camera.radius = innerWidth < 900 ? 4.9 : 4
+  const view = (target: Vector3, alpha: number, beta: number, radius: number) => {
+    camera.inertialAlphaOffset = camera.inertialBetaOffset = camera.inertialRadiusOffset = 0
+    camera.inertialPanningX = camera.inertialPanningY = 0
+    camera.setTarget(target)
+    camera.alpha = alpha
+    camera.beta = beta
+    camera.radius = radius * (innerWidth <= 900 ? 1.35 : 1)
   }
+  const reset = () => view(new Vector3(0, 0.9, 0), -1.28, 1.43, 4)
   reset()
   document.getElementById('reset')!.onclick = reset
-  document.getElementById('portrait')!.onclick = () => {
-    camera.setTarget(new Vector3(0, 1.59, 0.02))
-    camera.alpha = 0.64
-    camera.beta = 1.52
-    camera.radius = innerWidth < 900 ? 1.15 : 0.93
-  }
+  document.getElementById('portrait')!.onclick = () => view(new Vector3(0, 1.59, 0.02), 0.64, 1.52, 0.93)
+  document.getElementById('hands')!.onclick = () => view(new Vector3(0.3, 0.72, 0), -0.84, 1.65, 1.1)
   const ambient = new HemisphericLight('Overcast', Vector3.Up(), scene)
   ambient.intensity = 0.44
   ambient.groundColor = new Color3(0.48, 0.4, 0.32)
@@ -67,12 +66,21 @@ async function studio() {
   floor.material = ink
   const hero = await createSurvivor(scene)
   let speed = 0,
-    packed = false
+    packed = false,
+    frozen = false
+  const freeze = document.getElementById('freeze')!
+  const setFrozen = (value: boolean) => {
+    frozen = value
+    freeze.setAttribute('aria-pressed', String(frozen))
+    freeze.textContent = frozen ? 'Resume' : 'Freeze pose'
+  }
+  freeze.onclick = () => setFrozen(!frozen)
   const modes = document.querySelectorAll<HTMLButtonElement>('[data-speed]')
   modes.forEach(
     (b) =>
       (b.onclick = () => {
         speed = Number(b.dataset.speed)
+        setFrozen(false)
         modes.forEach((other) => other.setAttribute('aria-pressed', String(b === other)))
       }),
   )
@@ -83,7 +91,7 @@ async function studio() {
   }
   addEventListener('resize', () => engine.resize())
   engine.runRenderLoop(() => {
-    hero.update(Math.min(0.05, engine.getDeltaTime() / 1000), speed, packed)
+    hero.update(frozen ? 0 : Math.min(0.05, engine.getDeltaTime() / 1000), speed, packed)
     scene.render()
   })
   await scene.whenReadyAsync()

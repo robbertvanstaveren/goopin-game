@@ -29,6 +29,7 @@ export async function createSurvivor(scene: Scene) {
   const bag = joint('Handle')
   const pack = meshes.find((m) => m.name === 'Satchel')!
   const carrier = meshes.find((m) => m.name === 'Tomatoes')!
+  const grip = meshes.find((m) => m.name === '03 • Hands.R')?.morphTargetManager?.getTargetByName('Grip')
   const limbs = [-1, 1].map((s) => {
     const side = s < 0 ? '.L' : '.R'
     return {
@@ -47,12 +48,19 @@ export async function createSurvivor(scene: Scene) {
     packed: boolean | undefined
 
   function update(dt: number, speed: number, hasPack: boolean) {
+    const blend = 1 - Math.exp(-14 * dt)
+    if (grip) {
+      const target = hasPack ? 0 : 1
+      grip.influence =
+        dt === 0 || Math.abs(target - grip.influence) < 0.001
+          ? target
+          : grip.influence + (target - grip.influence) * blend
+    }
     if (hasPack !== packed) {
       pack.setEnabled(hasPack)
       carrier.setEnabled(!hasPack)
       packed = hasPack
     }
-    const blend = 1 - Math.exp(-14 * dt)
     gait += (min(1, speed / 2.5) - gait) * blend
     running += (min(1, max(0, (speed - 3.2) / 2.1)) - running) * blend
     const frequency = 1.27 + 0.54 * gait + 0.43 * running

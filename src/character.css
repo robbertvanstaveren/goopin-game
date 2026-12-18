@@ -65,7 +65,8 @@ section {
 }
 nav {
   margin-top: 12px;
-  gap: 12px;
+  flex-direction: column;
+  gap: 8px;
 }
 button {
   border: 1px solid #fff4;
@@ -91,7 +92,8 @@ button[aria-pressed='true'] {
     font-size: 12px;
     text-align: center;
   }
-  nav {
+  nav,
+  section {
     justify-content: center;
     gap: 5px;
   }

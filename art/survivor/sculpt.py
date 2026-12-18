@@ -11,7 +11,6 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 HERE = Path(__file__).resolve().parent
-assert Path(bpy.data.filepath).resolve() == HERE / 'survivor.blend'
 bpy.context.preferences.filepaths.save_version = 0
 bpy.context.preferences.filepaths.file_preview_type = 'NONE'
 objects = bpy.data.objects
@@ -106,7 +105,7 @@ class Surface:
             prev = row
         self.faces.append(prev)
 
-    def apply(self, name):
+    def apply(self, name, joint="Neck"):
         obj = objects[name]
         old = obj.data
         mesh = bpy.data.meshes.new(name)
@@ -118,7 +117,7 @@ class Surface:
         layer = mesh.color_attributes.new(name='Dye',type='BYTE_COLOR',domain='POINT')
         layer.data.foreach_set('color',np.asarray(self.dye,np.float32))
         obj.data = mesh
-        obj.vertex_groups.new(name='Neck').add(list(range(len(self.pos))),1.,'REPLACE')
+        obj.vertex_groups.new(name=joint).add(list(range(len(self.pos))),1.,'REPLACE')
         if not old.users:
             bpy.data.meshes.remove(old)
         mesh.name = name
@@ -432,25 +431,27 @@ def shade():
     curls[0] = mat
 
 
-shape_hat()
-portrait()
-curls()
-shade()
-objects['Satchel'].hide_set(False)
-objects['Satchel'].hide_render = False
-bpy.ops.export_scene.gltf(filepath=str(HERE.parents[1]/'public/models/survivor.glb'),
-                          export_animations=False, export_vertex_color='ACTIVE',
-                          export_image_format='JPEG',export_jpeg_quality=90)
-objects['Satchel'].hide_set(True)
-objects['Satchel'].hide_render = True
-# Open on the study, with the head selected for further sculpting.
-head = objects['06 • Freckles']
-bpy.context.view_layer.objects.active = head
-head.select_set(True)
-for area in bpy.context.screen.areas:
-    if area.type == 'VIEW_3D':
-        view = area.spaces.active.region_3d
-        view.view_location = (0,0,1.574)
-        view.view_distance = .89
-        view.view_rotation = Vector((-.51,-1,-.12)).to_track_quat('-Z','Y')
-bpy.ops.wm.save_as_mainfile(filepath=str(HERE/'survivor-v2.blend'),compress=True)
+if __name__ == '__main__':
+    assert Path(bpy.data.filepath).resolve() == HERE / 'survivor.blend'
+    shape_hat()
+    portrait()
+    curls()
+    shade()
+    objects['Satchel'].hide_set(False)
+    objects['Satchel'].hide_render = False
+    bpy.ops.export_scene.gltf(filepath=str(HERE.parents[1]/'public/models/survivor.glb'),
+                              export_animations=False, export_vertex_color='ACTIVE',
+                              export_image_format='JPEG',export_jpeg_quality=90)
+    objects['Satchel'].hide_set(True)
+    objects['Satchel'].hide_render = True
+    # Open on the study, with the head selected for further sculpting.
+    head = objects['06 • Freckles']
+    bpy.context.view_layer.objects.active = head
+    head.select_set(True)
+    for area in bpy.context.screen.areas:
+        if area.type == 'VIEW_3D':
+            view = area.spaces.active.region_3d
+            view.view_location = (0,0,1.574)
+            view.view_distance = .89
+            view.view_rotation = Vector((-.51,-1,-.12)).to_track_quat('-Z','Y')
+    bpy.ops.wm.save_as_mainfile(filepath=str(HERE/'survivor-v2.blend'),compress=True)

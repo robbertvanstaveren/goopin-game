@@ -1,0 +1,117 @@
+import { Engine } from '@babylonjs/core/Engines/engine'
+import { Scene } from '@babylonjs/core/scene'
+import { Color3, Color4 } from '@babylonjs/core/Maths/math.color'
+import { Vector3 } from '@babylonjs/core/Maths/math.vector'
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
+import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight'
+import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight'
+import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator'
+import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent'
+import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder'
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial'
+import { Terrain } from './motion'
+import { contact } from './contact'
+import { props } from './props'
+import { buildWorld } from './world'
+import { createSurvivor } from './survivor'
+import type { Game } from './state'
+
+function sky(scene: Scene) {
+  scene.clearColor = new Color4(0.7, 0.82, 0.87, 1)
+  scene.fogMode = Scene.FOGMODE_LINEAR
+  scene.fogStart = 21
+  scene.fogEnd = 78
+  scene.fogColor = new Color3(0.79, 0.84, 0.83)
+  const dome = CreateSphere('sky', { diameter: 220, segments: 24, sideOrientation: 1 }, scene)
+  const m = new StandardMaterial('clouds', scene)
+  const pixels = dome.getVerticesData('position')!
+  const colors: number[] = []
+  for (let i = 0; i < pixels.length; i += 3) {
+    const t = Math.min(1, Math.max(0, pixels[i + 1]! / 65)) ** 0.61
+    const n = (Math.cos(pixels[i] * 0.15) + Math.sin(pixels[i + 2] * 0.15)) * 0.024
+    colors.push(0.84 - t * 0.49 + n, 0.88 - t * 0.32 + n, 0.88 - t * 0.17 + n, 1)
+  }
+  dome.setVerticesData('color', colors)
+  dome.material = m
+  m.disableLighting = true
+  m.emissiveColor = Color3.White()
+  dome.infiniteDistance = true
+  dome.applyFog = false
+  dome.isPickable = false
+}
+
+export function renderer(canvas: HTMLCanvasElement, g: Game) {
+  const engine = new Engine(canvas, true, { stencil: true, preserveDrawingBuffer: false }, false)
+  function resize() {
+    engine.setHardwareScalingLevel(
+      Math.max(1 / devicePixelRatio, 0.95, Math.sqrt((innerWidth * innerHeight) / 2073600)),
+    )
+    engine.resize()
+  }
+  resize()
+  window.addEventListener('resize', resize)
+  const scene = new Scene(engine)
+  scene.skipPointerMovePicking = true
+  const camera = new FreeCamera('Over shoulder', new Vector3(0, 2, -3), scene)
+  camera.minZ = 0.045
+  camera.maxZ = 145
+  camera.fov = 0.9
+  camera.inputs.clear()
+  const hemi = new HemisphericLight('Cloud light', new Vector3(0.1, 1, 0.1), scene)
+  hemi.intensity = 0.87
+  hemi.groundColor = new Color3(0.56, 0.51, 0.47)
+  const sun = new DirectionalLight('Morning', new Vector3(-0.57, -1, 0.38).normalize(), scene)
+  sun.intensity = 0.77
+  sun.diffuse = new Color3(1, 0.942, 0.83)
+  sun.position.set(17, 30, 1)
+  sun.shadowMinZ = 2
+  sun.shadowMaxZ = 75
+  sun.shadowFrustumSize = 51
+  const shadows = new ShadowGenerator(2048, sun)
+  shadows.usePercentageCloserFiltering = true
+  shadows.filteringQuality = ShadowGenerator.QUALITY_MEDIUM
+  shadows.bias = 0.00015
+  shadows.normalBias = 0.018
+  shadows.darkness = 0.16
+  const terrain = new Terrain()
+  buildWorld(scene, terrain.solid)
+  for (const m of scene.meshes) {
+    m.receiveShadows = true
+    if (/^world:(structures|trees)/.test(m.name)) shadows.addShadowCaster(m, false)
+  }
+  const boundary = scene.meshes.length
+  const refresh = props(scene, terrain)
+  const hero = createSurvivor(scene)
+  for (const m of scene.meshes.slice(boundary)) {
+    m.receiveShadows = true
+    shadows.addShadowCaster(m, false)
+  }
+  sky(scene)
+  refresh(g)
+  const feet = contact(scene)
+  let arm = 1
+  const forward = new Vector3()
+  function frame(dt: number, speed: number, facing: number) {
+    const p = g.player
+    hero.root.position.set(p.x, 0, p.z)
+    feet.position.copyFrom(hero.root.position)
+    const delta = facing - hero.root.rotation.y
+    hero.root.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 16))
+    hero.update(dt, speed, g.packed)
+    const sin = Math.sin(g.yaw),
+      cos = Math.cos(g.yaw)
+    const back = 3.12 * Math.cos(g.pitch)
+    const shoulder = Math.min(1.02, engine.getAspectRatio(camera) * 0.59)
+    const end = { x: p.x - back * sin + cos * shoulder, z: p.z - back * cos - sin * shoulder }
+    const h = 1.14,
+      up = Math.max(0.24, h + 3.12 * Math.sin(g.pitch))
+    const allowed = terrain.fraction(p, h, end, up, 0.12)
+    arm = Math.min(allowed, arm + dt * 2.7)
+    camera.position.set(p.x + (end.x - p.x) * arm, h + (up - h) * arm, p.z + (end.z - p.z) * arm)
+    forward.set(sin * Math.cos(g.pitch), -Math.sin(g.pitch), cos * Math.cos(g.pitch))
+    camera.setTarget(camera.position.add(forward))
+    hero.root.setEnabled(arm > 0.42)
+    scene.render()
+  }
+  return { frame, terrain, refresh, scene, engine }
+}

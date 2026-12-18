@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GOOPIN’ · The Outskirts</title>
+    <meta name="theme-color" content="#20291e" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='18' r='13' fill='%23db5732'/%3E%3Cpath d='M16 11L4 6l9 1 4-7 1 7 11-2-9 7z' fill='%23466331'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <canvas
+      id="game"
+      aria-label="GOOPIN’ · Explore with WASD, turn with the mouse or arrow keys, E to interact, Tab for your bag"
+    ></canvas>
+    <div id="hud" hidden>
+      <div id="location">
+        <div class="overline">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          >
+            <path d="M2 17h20M6 21h12M6 17a6 6 0 0 1 12 0M12 3v4M3 7l3 3m15-3-3 3M1 13l2 1m20-1-2 1" />
+          </svg>
+          DAY 01
+        </div>
+        <div id="zone">The Willow</div>
+      </div>
+      <div id="tools">
+        <button id="bagButton" title="Shopping bag (Tab)" aria-label="Open inventory">
+          <svg
+            width="22"
+            height="24"
+            viewBox="0 0 24 26"
+            stroke="currentColor"
+            fill="none"
+            stroke-linejoin="round"
+            stroke-width="1.8"
+          >
+            <path d="M5 8h14l2.5 15h-19zM8 11V6a4 4 0 0 1 8 0v5" /></svg
+          ><span id="capacity">0 / 9</span><kbd>Tab</kbd>
+        </button>
+        <button id="pauseButton" title="Pause (Esc)" aria-label="Pause">
+          <svg width="16" height="18" viewBox="0 0 16 18" fill="currentColor">
+            <rect x="2" y="2" width="4" height="14" rx="1" />
+            <rect x="10" y="2" width="4" height="14" rx="1" />
+          </svg>
+        </button>
+      </div>
+      <div id="reticle"></div>
+      <div id="note">
+        <div class="overline" id="noteTitle">First shelter</div>
+        <div id="tip"></div>
+      </div>
+      <div id="toast" role="status" hidden></div>
+      <div id="action" hidden></div>
+      <div id="stashHint" hidden><kbd>C</kbd> Open crate</div>
+      <div id="marker" hidden></div>
+      <div id="guide" hidden></div>
+      <div id="metrics" hidden></div>
+    </div>
+    <div id="inventory"></div>
+    <div id="pause" hidden>
+      <section>
+        <div class="overline">The Outskirts &nbsp; / &nbsp; Day 01</div>
+        <h1>GOOPIN<span>’</span></h1>
+        <dl>
+          <dt>Move &amp; sprint</dt>
+          <dd>W A S D &nbsp; / &nbsp; Shift</dd>
+          <dt>Look around</dt>
+          <dd>Mouse or arrows</dd>
+          <dt>Goop / use</dt>
+          <dd>E</dd>
+          <dt>Open bag</dt>
+          <dd>Tab</dd>
+          <dt>Crate at home</dt>
+          <dd>C</dd>
+          <dt>Find home</dt>
+          <dd>H</dd>
+          <dt>Performance</dt>
+          <dd>P</dd>
+        </dl>
+        <button id="resume">Back to the willow</button>
+        <div class="menu"><button id="sound">Sound on</button><button id="reset">New game</button></div>
+        <p id="saveInfo">Progress saves in this browser.</p>
+      </section>
+    </div>
+    <div id="cover">
+      <div>
+        <h1>GOOPIN<span>’</span></h1>
+        <p id="status">Finding a spot under the willow…</p>
+      </div>
+    </div>
+    <div id="warning" role="alert" hidden></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

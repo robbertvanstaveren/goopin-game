@@ -1,0 +1,379 @@
+:root {
+  color: #fff8df;
+  background: #1a221a;
+  font:
+    600 16px Barlow,
+    sans-serif;
+  --gold: #ffcb5b;
+  --panel: rgba(22, 30, 22, 0.94);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+}
+body,
+canvas,
+#hud,
+#cover,
+#pause {
+  width: 100%;
+  height: 100%;
+  position: fixed;
+  inset: 0;
+}
+canvas {
+  display: block;
+  touch-action: none;
+}
+[hidden] {
+  display: none !important;
+}
+#hud {
+  pointer-events: none;
+  user-select: none;
+  background: linear-gradient(to bottom, #0b160e65, transparent 19%, transparent 77%, #0b160e70);
+}
+#location,
+#note {
+  position: absolute;
+  left: 3%;
+  text-shadow:
+    0 2px 6px #111,
+    0 1px 14px #13180d90;
+}
+#location {
+  top: 4.7%;
+}
+.overline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--gold);
+  font:
+    700 14px 'Barlow Condensed',
+    sans-serif;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+#zone {
+  font:
+    700 clamp(28px, 2.4vw, 40px) 'Barlow Condensed',
+    sans-serif;
+  line-height: 1.1;
+  margin-top: 3px;
+}
+#note {
+  bottom: 5%;
+  max-width: 29%;
+  font-size: clamp(15px, 1.3vw, 20px);
+}
+#tip {
+  margin-top: 5px;
+}
+#tools {
+  display: flex;
+  gap: 9px;
+  position: absolute;
+  right: 3%;
+  top: 5%;
+  pointer-events: auto;
+}
+button {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.15s;
+  border: none;
+}
+#tools button,
+#action,
+#guide,
+#toast,
+#marker,
+#metrics {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 15px;
+  border-radius: 6px;
+  border: 1px solid #ffefc54a;
+  background: var(--panel);
+  box-shadow: 0 3px 14px #14130a26;
+}
+#tools button {
+  background: #131e17cd;
+  padding: 9px 13px;
+  font-weight: 700;
+}
+#tools button:hover,
+.menu button:hover {
+  background: #414d38;
+}
+#reticle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 6px;
+  height: 6px;
+  background: #fff9e0;
+  box-shadow: 0 1px 4px #000;
+  border-radius: 50%;
+}
+#reticle.hot {
+  outline: 2px solid #ffda7c;
+  outline-offset: 3px;
+}
+#toast,
+#action,
+#guide,
+#marker {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  max-width: 97vw;
+}
+#toast {
+  top: 13%;
+  font-size: 17px;
+}
+#action,
+#guide {
+  bottom: 6%;
+  font-size: 17px;
+}
+#guide {
+  pointer-events: auto;
+  cursor: pointer;
+  gap: 14px;
+}
+#guide strong,
+#action b {
+  font:
+    700 22px 'Barlow Condensed',
+    sans-serif;
+}
+#guide strong {
+  color: var(--gold);
+}
+#action em {
+  font-style: normal;
+  color: var(--gold);
+}
+#marker {
+  top: 4%;
+  color: var(--gold);
+  font-size: 15px;
+}
+#metrics,
+#warning {
+  position: absolute;
+  bottom: 2%;
+  right: 2%;
+  padding: 8px;
+  color: #ffdd78;
+  font: 13px monospace;
+}
+#warning {
+  background: #5b2b1d;
+  bottom: auto;
+  top: 21%;
+  z-index: 9;
+}
+#hud kbd {
+  font:
+    700 15px Barlow,
+    sans-serif;
+  color: #fff4d8;
+  border: 1px solid #e8dfc89f;
+  box-shadow: 0 1px #e8dfc885;
+  min-width: 24px;
+  padding: 1px 5px 2px;
+  border-radius: 4px;
+  text-align: center;
+}
+#action kbd:first-child {
+  color: #25291e;
+  background: var(--gold);
+  border-color: transparent;
+  box-shadow: none;
+}
+#cover,
+#pause {
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at top, #364839, #182219 80%);
+  text-align: center;
+}
+#pause {
+  background: #0e190e88;
+  backdrop-filter: blur(5px);
+  z-index: 8;
+}
+#pause section {
+  background: #20281e;
+  padding: 30px 36px 22px;
+  border-radius: 9px;
+  border: 1px solid #e2d3a553;
+  width: min(410px, 94vw);
+  max-height: 96vh;
+  overflow: auto;
+}
+h1 {
+  font:
+    700 72px/0.99 'Barlow Condensed',
+    sans-serif;
+  letter-spacing: -2px;
+  transform: skew(-6deg);
+  margin: 7px 0;
+}
+h1 span {
+  color: var(--gold);
+}
+#pause .overline {
+  justify-content: center;
+}
+dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px 0;
+  text-align: left;
+  border-block: 1px solid #fff3;
+  padding-block: 19px;
+  margin-block: 22px;
+}
+dd {
+  margin: 0;
+  text-align: right;
+  color: #e8c67e;
+}
+#resume {
+  width: 100%;
+  background: var(--gold);
+  color: #182219;
+  font:
+    700 22px 'Barlow Condensed',
+    sans-serif;
+  padding: 11px;
+  border-radius: 5px;
+}
+#resume:hover {
+  background: #ffdf91;
+}
+.menu {
+  display: flex;
+  gap: 9px;
+  margin-top: 10px;
+}
+.menu button {
+  flex: 1;
+  background: #ffffff0c;
+  padding: 9px 0;
+  border-radius: 4px;
+}
+#saveInfo {
+  font-size: 14px;
+  color: #d4d7bf;
+  margin-bottom: 0;
+}
+@media (max-width: 920px) {
+  #note {
+    bottom: 18%;
+    max-width: 48%;
+  }
+  #toast {
+    top: 22%;
+  }
+  #guide {
+    font-size: 14px;
+  }
+  #tools button {
+    padding: 7px;
+  }
+}
+.stash {
+  position: fixed;
+  right: 3%;
+  top: 50%;
+  transform: translateY(-50%);
+  background: var(--panel);
+  border: 1px solid #daccaa;
+  border-radius: 12px;
+  color: #f7ecd3;
+  padding: 22px;
+  width: min(380px, 92vw);
+  max-height: 90vh;
+  overflow: auto;
+}
+.stash h2 {
+  margin: 4px 0;
+  font:
+    700 34px 'Barlow Condensed',
+    sans-serif;
+}
+.stash h3 {
+  margin: 20px 0 7px;
+  font:
+    700 22px 'Barlow Condensed',
+    sans-serif;
+}
+.stash p {
+  color: #d8d1b6;
+  line-height: 1.4;
+  margin: 6px 0 14px;
+}
+.stash button {
+  background: #ffffff10;
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  margin: 5px 0;
+  padding: 10px 12px;
+  border-radius: 4px;
+}
+.stash button:hover {
+  background: #ffffff22;
+}
+.stash button span,
+.stash p[role] {
+  color: var(--gold);
+}
+.stash button:last-child {
+  justify-content: center;
+  background: var(--gold);
+  color: #242d20;
+  font-weight: 700;
+}
+#stashHint {
+  position: absolute;
+  bottom: 5%;
+  right: 3%;
+  color: #fffce3;
+  text-shadow: 0 2px 6px black;
+  font-weight: 700;
+}
+#stashHint kbd {
+  background: var(--panel);
+  margin-right: 5px;
+}
+#metrics {
+  bottom: auto;
+  top: 15%;
+  right: 3%;
+}
+#action.inspect {
+  left: 44%;
+  bottom: 9%;
+}
+@media (max-width: 1000px) {
+  #action.inspect {
+    left: 27%;
+  }
+  #stashHint {
+    bottom: 17%;
+  }
+}

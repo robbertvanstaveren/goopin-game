@@ -36,6 +36,12 @@ async function studio() {
   }
   reset()
   document.getElementById('reset')!.onclick = reset
+  document.getElementById('portrait')!.onclick = () => {
+    camera.setTarget(new Vector3(0, 1.59, 0.02))
+    camera.alpha = 0.64
+    camera.beta = 1.52
+    camera.radius = innerWidth < 900 ? 1.15 : 0.93
+  }
   const ambient = new HemisphericLight('Overcast', Vector3.Up(), scene)
   ambient.intensity = 0.44
   ambient.groundColor = new Color3(0.48, 0.4, 0.32)

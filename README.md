@@ -27,15 +27,21 @@ One IndexedDB save lives in the current browser profile and origin. Closing the 
 
 ## Character
 
-Open [the survivor preview](http://127.0.0.1:5173/character/) to rotate, zoom, switch bags and try idle, walk and run. It uses the game model and pose code without accessing your save.
+Open [the survivor preview](http://127.0.0.1:5173/character/) to rotate, zoom, switch bags and try idle, walk and run. Select **Close-up** for the head study. **Reset view** returns to the full character. It uses the game model and pose code without accessing your save.
 
-The editable source is [survivor.blend](art/survivor/survivor.blend). The game loads [survivor.glb](public/models/survivor.glb) directly. Blender is only needed to edit or regenerate the art.
+The editable source is [survivor-v2.blend](art/survivor/survivor-v2.blend). The game loads [survivor.glb](public/models/survivor.glb) directly. Blender is only needed to edit or regenerate the art.
 
 The first model uses Day One v02 for the outfit and Day Eight for the backpack. The front of the face is an interpretation. The Blender file contains 15 meshes on one 14-joint armature. Use the Outliner to show the hidden Willow rig or Satchel. For material preview use the packed texture and Dye vertex colors. The rest pose in Blender differs from the game because `src/survivor.ts` drives the joints at runtime.
 
 To edit by hand, save a separate copy of the blend file. Export all objects, including both bags, as glTF Binary with skinning, active vertex colors and Y up. Keep the joint names, Tomatoes and Satchel unchanged. Replace the GLB and run the tests. Check both bags and the sleeves, waist and shoes through a full stride.
 
-To regenerate the initial model from [build.py](art/survivor/build.py), run the following command at the project root. **This overwrites both the blend file and the GLB**, including any manual edits at those paths. Tested with Blender 5.3.1 and the bundled glTF exporter.
+To reproduce the head study, run [sculpt.py](art/survivor/sculpt.py) in Blender on the preserved [v1 model](art/survivor/survivor.blend). It reshapes the cap, replaces the face and curls, and bakes shading around the head and collar. **This overwrites survivor-v2.blend and the game GLB**. Keep independent hand edits in a separate file.
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup art/survivor/survivor.blend --python-exit-code 1 --python art/survivor/sculpt.py
+```
+
+Only if you need to regenerate v1, run the following command at the project root. **This overwrites survivor.blend and the game GLB**. Run the v2 command above afterwards to restore the current model. Tested with Blender 5.3.1 and the bundled glTF exporter.
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 --python art/survivor/build.py

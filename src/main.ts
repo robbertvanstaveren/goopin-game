@@ -5,6 +5,7 @@ import '@fontsource/barlow-condensed/latin-600.css'
 import '@fontsource/barlow-condensed/latin-700.css'
 import './game.css'
 import { renderer } from './render'
+import { mouseLook } from './look'
 import { createBag, pack, type Item } from './bag'
 import {
   area,
@@ -60,8 +61,7 @@ async function start() {
   let mode: Mode = 'play',
     guide = true,
     tracking = false,
-    metrics = false,
-    drag = false
+    metrics = false
   let facing = g.yaw,
     resetConfirm = false,
     home = distance(bed) < 5
@@ -124,15 +124,10 @@ async function start() {
     () => switchMode('play'),
   )
   const atCrate = () => distance(porch) < 2.8
-  function lock() {
-    if (document.pointerLockElement || mode !== 'play') return
-    try {
-      canvas.requestPointerLock()?.catch(() => {})
-    } catch {
-      /* drag and arrows remain available */
-    }
-  }
-  function begin() {
+  const mouse = mouseLook(canvas, g, () => switchMode('paused'))
+  function begin(capture = false, event?: MouseEvent) {
+    if (mode !== 'play') return
+    mouse.enter(capture, event)
     guide = false
     show('guide', false)
     enableSound()
@@ -141,7 +136,6 @@ async function start() {
     const was = mode
     mode = next
     keys.clear()
-    drag = false
     resetConfirm = false
     label('reset', 'New game')
     show('pause', mode === 'paused')
@@ -160,7 +154,7 @@ async function start() {
     show('stashHint', false)
     el('action').classList.toggle('inspect', mode === 'bag')
     if (mode !== 'play') {
-      if (document.pointerLockElement) document.exitPointerLock()
+      mouse.leave()
       save(g)
       show('guide', false)
       show('action', false)
@@ -170,9 +164,8 @@ async function start() {
         el('resume').focus()
       }
     } else {
-      begin()
       canvas.focus()
-      if (was !== 'play') lock()
+      begin(true)
     }
   }
   function choose() {
@@ -294,31 +287,12 @@ async function start() {
     }
     show('guide', guide && !target && mode === 'play')
   }
-  function look(dx: number, dy: number) {
-    g.yaw += dx * 0.0026
-    g.pitch = Math.min(0.99, Math.max(-0.36, g.pitch + dy * 0.0023))
+  canvas.onpointerdown = (event) => {
+    if (event.button === 0) begin(true, event)
   }
-  canvas.onmousedown = () => {
-    begin()
-    drag = true
-    lock()
-  }
-  document.addEventListener('mouseup', () => (drag = false))
-  document.addEventListener('mousemove', (e) => {
-    if (mode === 'play' && (document.pointerLockElement === canvas || drag)) look(e.movementX, e.movementY)
-  })
-  document.addEventListener('pointerlockchange', () => {
-    if (!document.pointerLockElement && mode === 'play') {
-      keys.clear()
-      drag = false
-    }
-  })
   el('bagButton').onclick = () => switchMode('bag')
   el('pauseButton').onclick = () => switchMode('paused')
-  el('guide').onclick = () => {
-    begin()
-    lock()
-  }
+  el('guide').onclick = (event) => begin(true, event)
   el('resume').onclick = () => switchMode('play')
   el('sound').onclick = () => label('sound', toggleSound() ? 'Sound on' : 'Sound off')
   el('reset').onclick = () => {
@@ -367,8 +341,7 @@ async function start() {
         'KeyP',
         'ShiftLeft',
         'ShiftRight',
-      ].includes(k) &&
-      !k.startsWith('Arrow')
+      ].includes(k)
     )
       return
     e.preventDefault()
@@ -389,7 +362,8 @@ async function start() {
   window.addEventListener('keyup', (e) => keys.delete(e.code))
   const pauseMotion = () => {
     keys.clear()
-    drag = false
+    mouse.leave()
+    if (mode === 'play' && !guide) switchMode('paused')
     save(g)
   }
   window.addEventListener('blur', pauseMotion)
@@ -404,7 +378,7 @@ async function start() {
     ready = false
   html(
     'guide',
-    '<strong>Click to explore</strong><span>WASD &nbsp; Move</span><span>E &nbsp; Goop</span><span>Esc &nbsp; Menu</span>',
+    '<strong>Click to look around</strong><span>WASD &nbsp; Move</span><span>E &nbsp; Goop</span><span>Esc &nbsp; Menu</span>',
   )
   label('capacity', capacity() + ' / ' + size() ** 2)
   if (!terrain.canStand(g.player.x, g.player.z)) g.player = { x: 0, z: 0 }
@@ -420,10 +394,7 @@ async function start() {
     if (mode === 'play' && ready) {
       const x = held('KeyD') - held('KeyA'),
         z = held('KeyW') - held('KeyS')
-      look(
-        (held('ArrowRight') - held('ArrowLeft')) * dt * 720,
-        (held('ArrowDown') - held('ArrowUp')) * dt * 490,
-      )
+      mouse.tick(dt)
       if (!x && !z) facing = g.yaw
       if (x || z) {
         facing = g.yaw + Math.atan2(x, z)

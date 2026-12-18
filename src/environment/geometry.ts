@@ -10,12 +10,12 @@ export const tau = Math.PI * 2
 export const up: Vec = [0, 1, 0]
 export const offset = (v: Vec, x: number, y: number, z: number): Vec => [v[0] + x, v[1] + y, v[2] + z]
 export const plus = (a: Vec, b: Vec, t = 1): Vec => offset(a, b[0] * t, b[1] * t, b[2] * t)
-const cross = (a: Vec, b: Vec): Vec => [
+export const cross = (a: Vec, b: Vec): Vec => [
   a[1] * b[2] - a[2] * b[1],
   a[2] * b[0] - a[0] * b[2],
   a[0] * b[1] - a[1] * b[0],
 ]
-const unit = (p: Vec): Vec => {
+export const unit = (p: Vec): Vec => {
   const d = Math.hypot(...p) || 1
   return [p[0] / d, p[1] / d, p[2] / d]
 }
@@ -41,6 +41,7 @@ export class Batch {
   private n: number[] = []
   private c: number[] = []
   private f: number[] = []
+  protected uv: number[] = []
 
   finish(scene: Scene, name: string, alpha = 1) {
     const mesh = new Mesh('world:' + name, scene)
@@ -53,6 +54,7 @@ export class Batch {
     data.normals = new Float32Array(this.n)
     data.colors = new Float32Array(this.c)
     data.indices = new Uint32Array(this.f)
+    if (this.uv.length) data.uvs = new Float32Array(this.uv)
     data.applyToMesh(mesh)
     mesh.material = mat
     mesh.receiveShadows = alpha === 1
@@ -62,6 +64,8 @@ export class Batch {
     this.n = []
     this.c = []
     this.f = []
+    this.uv = []
+    return mat
   }
   vertex(p: Vec, n: Vec, c: number) {
     this.p.push(...p)

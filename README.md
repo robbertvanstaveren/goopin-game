@@ -6,12 +6,12 @@ A desktop-browser prototype of the walk from the willow to the greenhouse. Every
 
 Use Node and npm. The first build was tested with Node 26.7.0. On a fresh checkout, run `npm ci`. Start the game with `npm run dev` and open [the local game](http://127.0.0.1:5173/). Keep the server running while you play.
 
-Click the scene for mouse look. If your browser releases the pointer, click the canvas again, drag to look or use the arrow keys.
+Click the scene once, then move the mouse freely. In browsers without pointer capture, move toward the left or right edge to keep turning. Esc opens the pause menu and mouse sensitivity slider.
 
 | Action | Controls |
 |---|---|
 | Move and sprint | WASD and Shift |
-| Look | Mouse or arrow keys |
+| Look | Mouse |
 | Pick up, build or display | E when the prompt appears |
 | Remember the goose | F near the goose |
 | Open or close your bag | Tab |

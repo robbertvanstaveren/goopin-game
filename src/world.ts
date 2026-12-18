@@ -1,3 +1,4 @@
+import { Glass } from './environment/glass'
 import type { Scene } from '@babylonjs/core/scene'
 import {
   Batch,
@@ -9,8 +10,8 @@ import {
   shade,
   randomStream,
   offset,
-  plus,
 } from './environment/geometry'
+import { Leaves, limb, fronds } from './environment/leaves'
 import { greenhouse } from './environment/allotment'
 import { district } from './environment/district'
 
@@ -57,7 +58,7 @@ function ground(m: Batch) {
 }
 
 // Small details are distributed by surface. Keep props and the walking line free.
-function meadow(m: Batch) {
+function meadow(m: Batch, leaves: Leaves) {
   const rand = randomStream(23761)
   for (let i = 0; i < 10000; i++) {
     const x = -15 + rand() * 24,
@@ -77,20 +78,20 @@ function meadow(m: Batch) {
     const c = mix(0x405a29, 0xa7a744, clamp(patch + 0.26))
     const tall = x > 8.1 && x < 8.95
     const h = (0.13 + rand() * 0.22) * (0.39 + clamp(d) * 0.82) * (tall ? 2.36 : 1)
-    for (let k = 0; k < 6; k++) {
-      const a = (k * tau) / 6 + rand() * 0.7,
-        u = Math.cos(a),
-        v = Math.sin(a)
-      const r = h * (0.25 + rand() * 0.6)
-      const base = offset(p, u * r * 0.33, -0.01, v * r * 0.33)
-      m.leaf(
-        offset(base, v * 0.03, 0, -u * 0.03),
-        offset(base, -v * 0.03, 0, u * 0.03),
-        offset(p, u * r, h * (0.45 + rand() * 0.75), v * r),
-        shade(c, 0.87 + 0.27 * rand()),
-        [u * 0.53, 0.85, v * 0.53],
-      )
-    }
+    const angle = rand() * tau
+    if (h > 0.08)
+      for (let j = 0; j < 2; j++) {
+        const t = angle + j * Math.PI * 0.5
+        leaves.plant(
+          3,
+          offset(p, 0, -0.019, 0),
+          offset(p, 0.035, h * 0.92, 0),
+          t,
+          0.23 + h * 0.65,
+          shade(c, 1.26),
+          0.64,
+        )
+      }
     if (tall && rand() < 0.19) {
       m.rod(p, offset(p, 0.1, 0.79, 0.05), 0.012, 0.013, 0x7d8038, 4)
       m.rod(offset(p, 0.1, 0.79, 0.05), offset(p, 0.115, 0.98, 0.06), 0.033, 0.026, 0x6a4628, 5)
@@ -122,144 +123,257 @@ function meadow(m: Batch) {
   }
 }
 
-function shrub(m: Batch, center: Vec, r: number, rand: () => number, near = false) {
-  const count = near ? 19 : 5
-  const base = mix(0x335130, 0x748239, rand())
-  m.clump(center, r, r * 0.75, r, base)
+function shrub(m: Batch, leaves: Leaves, center: Vec, r: number, rand: () => number, near = false) {
+  const count = near ? 64 : 9
+  const base = mix(0x244a31, 0x59753a, rand())
+  m.clump(center, r * 0.68, r * 0.51, r * 0.68, shade(base, 0.71))
   for (let i = 0; i < count; i++) {
     const a = rand() * tau,
       u = Math.cos(a),
       v = Math.sin(a)
-    const b = rand(),
-      dr = Math.sqrt(1 - b * b)
-    const p = offset(center, r * u * dr * 0.79, r * b * 0.73, r * v * dr * 0.79)
-    const col = mix(base, 0x9ca641, b * 0.45 + rand() * 0.14)
-    m.clump(p, 0.48 * r, 0.46 * r, 0.54 * r, col, 6)
+    const b = rand() * 1.41 - 0.34,
+      dr = Math.sqrt(Math.max(0, 1 - b * b))
+    const p = offset(center, r * u * dr * 0.71, r * b * 0.74, r * v * dr * 0.71)
+    const col = mix(base, 0xa0ad4a, b * 0.3 + rand() * 0.31)
+    const side = rand() * tau
+    const scale = near ? 0.92 : r * 1.12
+    if (i % 2 === 0 || !near)
+      leaves.plant(1, offset(p, 0, -scale * 0.48, 0), offset(p, 0, scale * 0.48, 0), side, scale, col, 0.64)
     if (!near) continue
-    for (let j = 0; j < 22; j++) {
-      const angle = rand() * tau,
-        c = Math.cos(angle),
-        s = Math.sin(angle)
-      const root = offset(
-        p,
-        u * r * 0.47 + rand() * 0.41 - 0.2,
-        rand() * 0.82 - 0.34,
-        v * r * 0.47 + rand() * 0.41 - 0.2,
+    const tip = offset(p, u * dr * 0.65, b * 0.38 + 0.03, v * dr * 0.65)
+    const start = offset(center, 0, -r * 0.4, 0)
+    if (i % 3 === 0)
+      limb(
+        m,
+        start,
+        offset(start, u * 0.43, 0.5, v * 0.43),
+        offset(p, 0, 0.39, 0),
+        tip,
+        0.027,
+        0.009,
+        0x62462d,
+        3,
+        4,
       )
-      const len = 0.21 + rand() * 0.15
-      const mid = offset(root, len * c * 0.6, 0.08, len * s * 0.6)
-      m.quad(
+    for (let j = 0; j < 3; j++) {
+      const delta = j * 0.21
+      const root = offset(p, u * dr * delta, 0.14 * rand(), v * dr * delta)
+      leaves.plant(
+        0,
         root,
-        offset(mid, -s * 0.09, 0, c * 0.09),
-        offset(root, len * c, rand() * 0.35 - 0.2, len * s),
-        offset(mid, s * 0.09, 0, -c * 0.09),
-        shade(col, 0.73),
-        [c * 0.6, 0.8, s * 0.6],
-        shade(col, 1.15),
+        offset(root, u * 0.32 + 0.23 - rand() * 0.46, 0.48 - rand() * 0.92, v * 0.32 + 0.23 - rand() * 0.46),
+        a + Math.PI / 2 + rand() * 1.8 - 0.9,
+        0.43 + rand() * 0.28,
+        shade(col, 0.94 + rand() * 0.21),
       )
     }
-    if (rand() < 0.38) {
-      const berry = offset(p, u * r * 0.71, 0.16, v * r * 0.71)
-      for (let j = 0; j < 6; j++)
+    if (i % 3 === 0 && rand() < 0.52) {
+      const berry = offset(p, u * dr * 0.48, 0.02, v * dr * 0.48)
+      m.rod(tip, berry, 0.008, 0.007, 0x645535, 4)
+      for (let j = 0; j < 8; j++)
         m.clump(
-          offset(berry, rand() * 0.13, rand() * 0.14, rand() * 0.13),
-          0.04,
-          0.046,
-          0.04,
-          rand() < 0.65 ? 0x49243a : 0xb3332a,
-          4,
+          offset(berry, rand() * 0.128, -rand() * 0.128, rand() * 0.12),
+          0.033,
+          0.036,
+          0.033,
+          rand() < 0.65 ? 0x49243a : 0xaa4235,
+          5,
         )
     }
   }
 }
 
-function willow(m: Batch, solid: Obstacle) {
+function willow(m: Batch, leaves: Leaves, solid: Obstacle) {
   const rand = randomStream(7652),
-    wood = 0x5d4932
-  // The main elbow of the tree should frame the top of the starting view.
+    wood = 0x77583b
   solid(4.8, 2.8, 1.25, 1.23, 4.35)
-  const base: Vec = [4.8, -0.25, 2.8],
-    knot: Vec = [4.49, 2.54, 2.88],
-    fork: Vec = [3.51, 3.8, 2.25]
-  m.rod(base, knot, 0.78, 0.63, wood, 12)
-  m.rod(knot, fork, 0.65, 0.53, wood, 10)
-  m.clump(knot, 0.7, 0.62, 0.75, wood)
-  m.clump(fork, 0.73, 0.68, 0.71, wood)
-  for (let j = 0; j < 14; j++) {
-    const a = (j * tau) / 14,
+  const base: Vec = [4.81, -0.2, 2.86],
+    fork: Vec = [3.03, 3.54, 2.63]
+  limb(m, base, [4.44, 1.64, 3.17], [4.32, 2.26, 2.61], fork, 0.815, 0.43, wood, 18, 38)
+  // Exposed twisted roots and moss along the damp side of the trunk.
+  for (let j = 0; j < 19; j++) {
+    const a = (j * tau) / 19,
       c = Math.cos(a),
       s = Math.sin(a)
-    const tip = offset(base, c * 1.21, 0.23, s * 1.21)
-    const middle = offset(knot, 0.59 * c, 0, 0.59 * s)
-    m.rod(tip, middle, 0.21, 0.128, mix(wood, 0x8e7547, rand()), 5)
-    m.rod(middle, offset(fork, 0.46 * c, 0, 0.46 * s), 0.125, 0.11, shade(wood, 0.79 + 0.49 * rand()))
+    const tip = offset(base, c * (1.12 + rand() * 0.53), 0.14, s * (1.12 + rand() * 0.49))
+    const end = offset(base, -0.48 + c * 0.16, 1.32 + rand(), s * 0.16)
+    limb(
+      m,
+      end,
+      offset(base, c * 0.79, 1.02, s * 0.67),
+      offset(tip, -c * 0.46, 0.35, -s * 0.59),
+      tip,
+      0.11 + rand() * 0.16,
+      0.07,
+      shade(wood, 0.76 + rand() * 0.35),
+      8,
+      7,
+    )
+    for (let k = 0; k < 4; k++) {
+      const stem = offset(tip, rand() * 0.38 - 0.2, 0, rand() * 0.41 - 0.2)
+      leaves.plant(
+        0,
+        stem,
+        offset(stem, c * 0.25, 0.24 + rand() * 0.28, s * 0.25),
+        a + Math.PI / 2,
+        0.42,
+        0x718530,
+      )
+    }
   }
-  for (let i = 0; i < 10; i++) {
-    const a = (tau * i) / 10,
+  // Crooked horizontal branch frames the starting view between camp and allotments.
+  const elbow: Vec = [4.15, 2.41, 2.89]
+  const arch: Vec = [1.81, 3.38, 4.01]
+  limb(m, elbow, [3.19, 3.07, 3.58], [2.46, 3.01, 3.44], arch, 0.46, 0.246, wood, 14, 24)
+  limb(m, arch, [1.09, 3.93, 4.72], [-0.35, 3.36, 5.48], [-2.65, 4.16, 4.43], 0.25, 0.085, wood, 14, 15)
+  limb(m, arch, [1.25, 3.56, 4.85], [0.54, 3.05, 5.76], [-0.21, 3.66, 6.35], 0.16, 0.038, wood, 10, 9)
+  // Knots with dark centres and twining ivy.
+  for (const [x, y, z] of [
+    [4.13, 1.27, 2.4],
+    [3.86, 2.17, 2.5],
+    [3.17, 3.12, 2.49],
+  ]) {
+    m.rod([x, y, z], [x - 0.16, y + 0.14, z - 0.19], 0.175, 0.113, wood, 12)
+    m.rod([x - 0.16, y + 0.14, z - 0.19], [x - 0.17, y + 0.15, z - 0.201], 0.084, 0.081, 0x443321, 12)
+  }
+  for (let j = 0; j < 3; j++) {
+    const a = 3.48 + j * 0.39
+    for (let k = 0; k < 12; k++) {
+      const y = k * 0.16
+      const p: Vec = [
+        4.83 - y * 0.24 + Math.cos(a + y * 0.48) * 0.76,
+        y,
+        2.89 + Math.sin(a + y * 0.48) * 0.76,
+      ]
+      leaves.plant(
+        0,
+        p,
+        offset(p, 0.24 - rand() * 0.58, 0.29, 0.12 - rand() * 0.46),
+        a + 0.63,
+        0.31,
+        mix(0x527131, 0x929743, rand()),
+      )
+    }
+  }
+  for (let i = 0; i < 9; i++) {
+    const a = (tau * i) / 9,
       dx = Math.cos(a),
       dz = Math.sin(a)
-    const low = i === 5 || i === 6
-    const mid = offset(fork, dx * 2.48, low ? 0.36 : 1 + rand() * 1.35, dz * 2.5)
-    const crown = offset(mid, dx * (1 + rand() * 1.6), 0.54 + rand() * 0.83, dz * 2)
-    m.rod(fork, mid, 0.39, 0.22, wood, 8)
-    m.rod(mid, crown, 0.24, 0.135, wood, 8)
-    m.clump(mid, 0.26, 0.24, 0.25, wood)
+    const crown = offset(fork, dx * (4.4 + rand()), 1 + rand() * 1.45, dz * 4.29)
+    limb(
+      m,
+      fork,
+      offset(fork, dx * 0.72, 1.53, dz * 0.89),
+      offset(crown, -dx * 1.66, 0.47, -dz * 1.16),
+      crown,
+      0.31,
+      0.095,
+      wood,
+      9,
+      10,
+    )
     for (let j = 0; j < 7; j++) {
-      const center = offset(crown, rand() * 3 - 1.5, rand() * 0.9 - 0.32, rand() * 3 - 1.5)
-      m.clump(center, 1.83, 1.25, 1.78, mix(0x324629, 0x6c812c, rand()), 8)
-      for (let k = 0; k < 6; k++) {
-        const start = offset(center, rand() * 3 - 1.5, -0.7, rand() * 3 - 1.5)
-        const len = Math.min(start[1] - (Math.abs(start[0]) < 1.9 ? 3.14 : 1.75), 0.7 + rand() * 2.2)
+      const center = offset(crown, rand() * 3 - 1.5, rand() * 0.94 - 0.31, rand() * 3 - 1.5)
+      limb(
+        m,
+        crown,
+        offset(crown, dx * 0.37, 0.21, dz * 0.37),
+        offset(center, -dx * 0.32, 0.24, -dz * 0.29),
+        center,
+        0.073,
+        0.018,
+        wood,
+        4,
+        5,
+      )
+      for (let l = 0; l < 4; l++) {
+        const p = offset(center, rand() * 1.8 - 0.9, rand() * 0.63, rand() * 1.6 - 0.8)
+        leaves.plant(
+          1,
+          offset(p, 0, -0.52, 0),
+          offset(p, 0, 0.91, 0),
+          rand() * tau,
+          1.92,
+          mix(0x47612d, 0x798936, rand()),
+        )
+      }
+      for (let k = 0; k < 5; k++) {
+        const start = offset(center, rand() * 1.6 - 0.8, 0.17, rand() * 1.64 - 0.82)
+        const len = Math.min(start[1] - (Math.abs(start[0]) < 1.9 ? 3.4 : 2.27), 1.3 + rand() * 2.2)
         if (len <= 0) continue
-        const end = offset(start, rand() * 0.42 - 0.21, -len, 0.28)
-        m.rod(start, end, 0.014, 0.006, 0x606338, 3)
-        const color = mix(0x526324, 0xacb445, rand())
-        for (let l = 0; l < len * 12; l++) {
-          const p = plus(start, plus(end, start, -1), l / (len * 12))
-          const t = rand() * tau,
-            u = Math.sin(t),
-            v = Math.cos(t)
-          m.leaf(
-            offset(p, 0.07 * u - 0.037 * v, 0, 0.07 * v + 0.037 * u),
-            offset(p, 0.07 * u + 0.037 * v, 0, 0.07 * v - 0.037 * u),
-            offset(p, 0.2 * u, -0.24 - rand() * 0.13, 0.2 * v),
-            color,
-            [u * 0.77, 0.64, v * 0.77],
-          )
-        }
+        fronds(leaves, start, len, rand() * tau, mix(0x556e2e, 0x9ca842, rand()))
       }
     }
   }
+  // Shorter curtains hang directly above the player's route.
+  for (let i = 0; i < 20; i++) {
+    const x = rand() * 4 - 2.27
+    fronds(
+      leaves,
+      [x, 3.86, 4.64 + rand() * 0.74],
+      0.61 + rand() * 0.56,
+      rand() * 2 - 0.93,
+      mix(0x526324, 0xacb445, rand()),
+    )
+  }
 }
 
-function woodland(m: Batch, far: Batch, solid: Obstacle) {
+function woodland(m: Batch, far: Batch, leaves: Leaves, solid: Obstacle) {
   const rand = randomStream(1276)
   const noise = randomStream(355)
   const tree = (batch: Batch, x: number, z: number, h: number, near: boolean) => {
     const bark = mix(0x584638, 0x816649, rand())
     if (near) solid(x, z, 0.63, 0.63, h * 0.82)
-    batch.rod([x, -0.1, z], [x + 0.16, h * 0.77, z], h * 0.057, h * 0.029, bark, 7)
-    for (let j = 0; j < 7; j++) {
+    const bend = rand() - 0.5
+    limb(
+      batch,
+      [x, -0.1, z],
+      [x - bend * 0.42, h * 0.32, z + 0.02],
+      [x + bend, h * 0.53, z + 0.17],
+      [x + bend * 1.72, h * 0.81, z],
+      h * 0.041,
+      h * 0.017,
+      bark,
+      near ? 8 : 4,
+      near ? 11 : 6,
+    )
+    for (let j = 0; j < 6; j++) {
       const a = j * 2.2 + x,
-        r = (1 - j / 8) * h * 0.29
-      const p: Vec = [x + r * Math.cos(a), h * (0.74 + j * 0.043), z + r * Math.sin(a)]
-      batch.rod([x, h * 0.41, z], p, h * 0.032, h * 0.016, bark)
-      const color = mix(0x385839, 0x83943e, rand())
-      batch.clump(p, h * 0.255, h * 0.19, h * 0.255, color, 7)
-      if (near)
-        for (let k = 0; k < 5; k++) {
-          const q = offset(p, rand() * 2.9 - 1.45, rand() * 1.7 - 0.85, rand() * 2.9 - 1.45)
-          batch.clump(q, 1.02, 0.81, 1.12, color)
-          for (let l = 0; l < 3; l++)
-            batch.clump(
-              offset(q, noise() * 1.6 - 0.8, -0.52, noise() * 1.6 - 0.8),
-              0.42,
-              0.39,
-              0.45,
-              shade(color, 0.86),
-              5,
-            )
-        }
+        r = (1 - j / 8) * h * 0.31
+      const p: Vec = [
+        x + r * Math.cos(a) + bend * 1.53,
+        h * (0.64 + j * 0.053 + rand() * 0.12),
+        z + r * Math.sin(a),
+      ]
+      const start: Vec = [x + bend * 0.66, h * (0.38 + j * 0.046), z]
+      limb(
+        batch,
+        start,
+        offset(start, 0, h * 0.125, 0),
+        offset(p, -Math.cos(a) * 0.5, -1, -Math.sin(a) * 0.5),
+        p,
+        h * 0.024,
+        0.043,
+        bark,
+        near ? 6 : 3,
+        5,
+      )
+      const color = mix(0x334f3c, 0x798c3a, rand())
+      batch.clump(p, h * 0.12, h * 0.09, h * 0.12, shade(color, 0.74), 6)
+      const count = near ? 13 : 5
+      for (let k = 0; k < count; k++) {
+        const q = offset(p, (rand() - 0.5) * h * 0.34, (rand() - 0.5) * h * 0.23, (rand() - 0.5) * h * 0.29)
+        const w = h * (near ? 0.31 : 0.46)
+        leaves.plant(
+          1,
+          offset(q, 0, -w * 0.49, 0),
+          offset(q, 0, w * 0.5, 0),
+          rand() * tau,
+          w * 1.18,
+          shade(color, 0.91 + rand() * 0.44),
+          0.65,
+        )
+      }
     }
   }
   for (const [x, z, h] of [
@@ -280,10 +394,10 @@ function woodland(m: Batch, far: Batch, solid: Obstacle) {
     tree(far, -16 + rand() * 27, 37 + rand() * 6, 5 + rand() * 4, false)
   }
   for (let i = 0; i < 50; i++) {
-    shrub(far, [-17, 0.15 + rand() * 0.43, i - 9], 1.03 + rand() * 0.69, rand)
+    shrub(far, leaves, [-17, 0.15 + rand() * 0.43, i - 9], 1.03 + rand() * 0.69, rand)
     if (i < 30) {
-      shrub(far, [i - 18, 0.21 + rand() * 0.62, -7 - rand() * 0.55], 1.23 + rand() * 0.71, rand)
-      shrub(far, [i - 18, 0.1 + rand() * 0.34, 35 + rand() * 0.6], 0.83 + rand() * 0.93, rand)
+      shrub(far, leaves, [i - 18, 0.21 + rand() * 0.62, -7 - rand() * 0.55], 1.23 + rand() * 0.71, rand)
+      shrub(far, leaves, [i - 18, 0.1 + rand() * 0.34, 35 + rand() * 0.6], 0.83 + rand() * 0.93, rand)
     }
   }
   // Soft bands of trees beyond the hedge hide the horizon between trunks.
@@ -291,9 +405,23 @@ function woodland(m: Batch, far: Batch, solid: Obstacle) {
     const x = noise() * 42 - 26
     const h = 2 + noise() * 4
     const tint = mix(0x3e5946, 0x697b4f, noise())
-    far.clump([x, 0.32, 43 + noise() * 7], 4, h, 4, tint, 7)
-    far.clump([x, 0.35, -17 - noise() * 7], 4, 6.5 - h * 0.63, 4, tint, 7)
-    far.clump([-23 - noise() * 7, 0.24, x + 14], 4, h, 4, tint, 7)
+    for (const [x0, z0, yaw] of [
+      [x, 44 + noise() * 4, 0],
+      [x, -16 - noise() * 4, 0],
+      [-23 - noise() * 4, x + 14, Math.PI * 0.5],
+    ]) {
+      const size = h + 1.6
+      leaves.plant(1, [x0, -1, z0], [x0, size, z0], yaw, 7, tint, 0.83)
+      leaves.plant(
+        1,
+        [x0 - 0.57, -1, z0 - 0.4],
+        [x0 - 0.57, size * 0.77, z0 - 0.4],
+        yaw + 0.77,
+        7,
+        tint,
+        0.83,
+      )
+    }
   }
   for (const [x, z, r] of [
     [-3.38, 1.35, 1.28],
@@ -306,30 +434,32 @@ function woodland(m: Batch, far: Batch, solid: Obstacle) {
     [-4.7, 13.7, 0.98],
     [3.96, 16.7, 0.91],
   ]) {
-    shrub(m, [x, r * 0.46, z], r, rand, true)
+    shrub(m, leaves, [x, r * 0.46, z], r, rand, true)
     solid(x, z, r * 1.46, r * 1.45, r * 1.19)
   }
   for (let j = 0; j < 124; j++) {
     const x = rand() * 24 - 16,
       z = rand() * 36 - 3
     if (Math.abs(x) < 4.8 || (x > 4 && z < 23 && z > 12)) continue
-    shrub(m, [x, 0.07, z], rand() * 0.55 + 0.41, rand)
+    shrub(m, leaves, [x, 0.07, z], rand() * 0.55 + 0.41, rand)
   }
 }
 
 export function buildWorld(scene: Scene, solid: Obstacle) {
   const m = new Batch(),
     far = new Batch(),
-    glass = new Batch()
+    glass = new Glass(),
+    leaves = new Leaves()
   ground(m)
   m.finish(scene, 'ground')
-  meadow(m)
+  meadow(m, leaves)
   m.finish(scene, 'detail')
-  greenhouse(m, glass, solid)
+  greenhouse(m, glass, leaves, solid)
   m.finish(scene, 'structures')
-  glass.finish(scene, 'glass', 0.28)
-  woodland(m, far, solid)
-  willow(m, solid)
+  glass.finishGlass(scene)
+  woodland(m, far, leaves, solid)
+  willow(m, leaves, solid)
+  leaves.finishLeaves(scene)
   m.finish(scene, 'trees')
   district(far)
   far.finish(scene, 'distant')

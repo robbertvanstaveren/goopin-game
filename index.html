@@ -13,7 +13,8 @@
   <body>
     <canvas
       id="game"
-      aria-label="GOOPIN’ · Explore with WASD, turn with the mouse or arrow keys, E to interact, Tab for your bag"
+      tabindex="0"
+      aria-label="GOOPIN’ · Click to look around with the mouse, move with WASD, E to interact, Tab for your bag"
     ></canvas>
     <div id="hud" hidden>
       <div id="location">
@@ -75,7 +76,11 @@
           <dt>Move &amp; sprint</dt>
           <dd>W A S D &nbsp; / &nbsp; Shift</dd>
           <dt>Look around</dt>
-          <dd>Mouse or arrows</dd>
+          <dd>Mouse</dd>
+          <dt>
+            <label for="sensitivity">Sensitivity</label><output id="gain" for="sensitivity">100%</output>
+          </dt>
+          <dd><input id="sensitivity" type="range" min="25" max="200" value="100" step="5" /></dd>
           <dt>Goop / use</dt>
           <dd>E</dd>
           <dt>Open bag</dt>

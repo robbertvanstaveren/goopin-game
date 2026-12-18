@@ -11,6 +11,7 @@ import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder'
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial'
 import { Terrain } from './motion'
 import { contact } from './contact'
+import { litter, weather } from './surfaces'
 import { props } from './props'
 import { buildWorld } from './world'
 import { createSurvivor } from './survivor'
@@ -19,9 +20,9 @@ import type { Game } from './state'
 function sky(scene: Scene) {
   scene.clearColor = new Color4(0.7, 0.82, 0.87, 1)
   scene.fogMode = Scene.FOGMODE_LINEAR
-  scene.fogStart = 21
-  scene.fogEnd = 78
-  scene.fogColor = new Color3(0.79, 0.84, 0.83)
+  scene.fogStart = 13
+  scene.fogEnd = 69
+  scene.fogColor = new Color3(0.74, 0.81, 0.84)
   const dome = CreateSphere('sky', { diameter: 220, segments: 24, sideOrientation: 1 }, scene)
   const m = new StandardMaterial('clouds', scene)
   const pixels = dome.getVerticesData('position')!
@@ -58,26 +59,29 @@ export function renderer(canvas: HTMLCanvasElement, g: Game) {
   camera.fov = 0.9
   camera.inputs.clear()
   const hemi = new HemisphericLight('Cloud light', new Vector3(0.1, 1, 0.1), scene)
-  hemi.intensity = 0.87
-  hemi.groundColor = new Color3(0.56, 0.51, 0.47)
-  const sun = new DirectionalLight('Morning', new Vector3(-0.57, -1, 0.38).normalize(), scene)
-  sun.intensity = 0.77
+  hemi.intensity = 0.79
+  hemi.diffuse = new Color3(0.96, 0.985, 1)
+  hemi.groundColor = new Color3(0.69, 0.635, 0.56)
+  const sun = new DirectionalLight('Morning', new Vector3(0.66, -1, -0.51).normalize(), scene)
+  sun.intensity = 0.69
   sun.diffuse = new Color3(1, 0.942, 0.83)
-  sun.position.set(17, 30, 1)
+  sun.position.set(-20, 30, 28)
   sun.shadowMinZ = 2
   sun.shadowMaxZ = 75
   sun.shadowFrustumSize = 51
   const shadows = new ShadowGenerator(2048, sun)
   shadows.usePercentageCloserFiltering = true
-  shadows.filteringQuality = ShadowGenerator.QUALITY_MEDIUM
+  shadows.filteringQuality = ShadowGenerator.QUALITY_HIGH
   shadows.bias = 0.00015
   shadows.normalBias = 0.018
-  shadows.darkness = 0.16
+  shadows.darkness = 0.115
   const terrain = new Terrain()
   buildWorld(scene, terrain.solid)
+  weather(scene)
+  litter(scene)
   for (const m of scene.meshes) {
     m.receiveShadows = true
-    if (/^world:(structures|trees)/.test(m.name)) shadows.addShadowCaster(m, false)
+    if (/^world:(structures|trees|leaves)/.test(m.name)) shadows.addShadowCaster(m, false)
   }
   const boundary = scene.meshes.length
   const refresh = props(scene, terrain)

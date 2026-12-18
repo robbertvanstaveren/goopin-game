@@ -377,3 +377,21 @@ dd {
     bottom: 17%;
   }
 }
+canvas.looking {
+  cursor: none;
+}
+#sensitivity {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+#gain {
+  color: var(--gold);
+  margin-left: 0.5em;
+}
+#pause dt:has(label),
+#pause dd:has(input) {
+  display: flex;
+  align-items: center;
+}

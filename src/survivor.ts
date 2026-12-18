@@ -2,6 +2,8 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial'
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture'
+import { Texture } from '@babylonjs/core/Materials/Textures/texture'
 import { Color3 } from '@babylonjs/core/Maths/math.color'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector'
 import type { Scene } from '@babylonjs/core/scene'
@@ -15,13 +17,86 @@ const skin = 0xbd7451,
   shade = 0x8e4d35,
   hair = 0x302320,
   eye = 0x251e19
-const wool = 0xc07b21,
-  hood = 0x395559,
-  hem = 0x2d464a,
-  pants = 0x64503f
+const wool = 0xc27b16,
+  hood = 0x466671,
+  hem = 0x354e53,
+  pants = 0x705748
 const linen = 0xd5c8ae,
   boots = 0x443f38,
   leather = 0x936537
+
+// Bake a repeating cotton twill, worn patches and mud into one shared map.
+// The noise wraps at every octave so moving the UV origin never creates a seam.
+function makeFabric(scene: Scene) {
+  const size = 512
+  let seed = 19384
+  function random() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+  const field = (cells: number) => {
+    const samples = Float32Array.from({ length: cells * cells }, () => random() - 0.5)
+    const sample = (x: number, y: number) => samples[(x % cells) + (y % cells) * cells]
+    return (u: number, v: number) => {
+      const x = (u * cells) / size,
+        y = (v * cells) / size,
+        i = Math.floor(x),
+        j = Math.floor(y)
+      const a = x - i,
+        b = y - j
+      return (
+        (sample(i, j) * (1 - a) + sample(i + 1, j) * a) * (1 - b) +
+        (sample(i, j + 1) * (1 - a) + sample(i + 1, j + 1) * a) * b
+      )
+    }
+  }
+  const wash = field(8),
+    smudge = field(24),
+    flecks = field(64),
+    grit = field(188)
+  const pixels = new Uint8ClampedArray(size * size * 4)
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const i = 4 * (y * size + x)
+      const a = wash(x, y),
+        b = smudge(x, y),
+        c = flecks(x, y),
+        f = grit(x, y)
+      const mud = max(0, min(1, (a * 0.55 + b * 0.48 + c + f * 0.42 - 0.36) * 8))
+      const thread = ((x + 2 * y) % 4 === 0 ? -18 : 6) + (random() - 0.5) * 47
+      const value = 176 + 35 * a + 46 * b + 34 * c + 39 * f + thread
+      pixels[i] = value + mud * 86
+      pixels[i + 1] = value - mud * 8
+      pixels[i + 2] = value - mud * 59
+      pixels[i + 3] = 255
+    }
+  // Non-fabric geometry samples a plain texel in the corner.
+  pixels.fill(255, 0, 8)
+  pixels.fill(255, size * 4, size * 4 + 8)
+  const map = RawTexture.CreateRGBATexture(new Uint8Array(pixels.buffer), size, size, scene, true, false)
+  map.wrapU = Texture.WRAP_ADDRESSMODE
+  map.wrapV = Texture.WRAP_ADDRESSMODE
+  map.name = 'Survivor · washed cotton'
+  return map
+}
+
+const fabricColors = new Set([
+  hood,
+  hem,
+  0x45646c,
+  pants,
+  0x614e40,
+  0x796151,
+  wool,
+  0xd38c26,
+  0x293443,
+  0x354254,
+  0x27323c,
+  boots,
+  0x88765e,
+  0xc8b38f,
+  0xe4ddca,
+])
 
 // All cloth panels and details on a rigid body part share one draw call.
 // Coordinates are meters in the parent joint's local frame.
@@ -29,11 +104,19 @@ class Surface {
   data = new VertexData()
   pos: number[] = []
   colors: number[] = []
+  uv: number[] = []
   idx: number[] = []
+  private readonly fabricOffset: number
+  constructor(fabricOffset = 0) {
+    this.fabricOffset = fabricOffset
+  }
 
   private point(x: number, y: number, z: number, c: number, light: number) {
     this.pos.push(x, y, z)
-    const f = light / 255
+    const cloth = fabricColors.has(c)
+    if (cloth) this.uv.push((x - 0.59 * z) * 1.46 + this.fabricOffset, (y + 0.26 * z) * 1.46)
+    else this.uv.push(1 / 512, 1 / 512)
+    const f = light / (cloth ? 176 : 255)
     this.colors.push((c >> 16) * f, ((c >> 8) & 255) * f, (c & 255) * f, 1)
   }
 
@@ -55,14 +138,14 @@ class Surface {
       const base = this.pos.length / 3
       for (let i = 0; i < n; i++) {
         const a = (tau * i) / n
-        const r = sin(3 * a + j * 2) * wrinkle
+        const r = (sin(3 * a + j * 2) + 0.55 * sin(6 * a - j)) * wrinkle
         const shadow = 1 - 0.18 * max(0, 1 - j / (layers.length * 0.4))
         this.point(
           x + w * (1 + r) * pow(cos(a)),
-          y + r * w * 0.75,
+          y + r * w * 0.6,
           z + d * (1 + r) * pow(sin(a)),
           c,
-          shadow * (1 + r),
+          shadow * (1 + 1.8 * r),
         )
       }
       if (j) this.join(n, base - n)
@@ -104,7 +187,13 @@ class Surface {
   bake(name: string, parent: TransformNode, material: StandardMaterial) {
     const normals: number[] = []
     VertexData.ComputeNormals(this.pos, this.idx, normals)
-    Object.assign(this.data, { positions: this.pos, indices: this.idx, colors: this.colors, normals })
+    Object.assign(this.data, {
+      positions: this.pos,
+      indices: this.idx,
+      colors: this.colors,
+      uvs: this.uv,
+      normals,
+    })
     const mesh = new Mesh(name, parent.getScene())
     this.data.applyToMesh(mesh)
     mesh.material = material
@@ -155,23 +244,33 @@ function makeHead() {
       5,
     )
   }
-  for (let j = 0; j < 2; j++) {
-    for (let i = 0; i < 14; i++) {
-      const a = PI * (0.95 + (i * 1.1) / 13) + 0.08 * j
-      const x = 0.113 * cos(a),
-        y = 0.084 + j * 0.041 + 0.009 * sin(i * 4) + 0.04 * Math.abs(cos(a)),
-        z = -0.03 + 0.111 * sin(a)
-      const w = 0.026 + 0.007 * cos(i * 3 + j)
-      b.oval(i % 3 ? hair : 0x402c24, [x, y, z], w, 0.031, w).oval(
-        0x49342a,
-        [x + 0.008, y - 0.01, z - 0.012],
-        w * 0.68,
-        0.017,
-        w * 0.65,
-        7,
-      )
+  // Loops fall in irregular layers over the ears and the nape.
+  for (let j = 0; j < 3; j++) {
+    for (let i = 0; i < 16; i++) {
+      const a = PI * (0.82 + (i * 1.36) / 15) + 0.059 * j
+      const x = cos(a),
+        z = sin(a)
+      const base = 0.076 + j * 0.021 + 0.012 * sin(i * 4 + j * 2) + 0.048 * max(0, z + 0.77)
+      const radius = 0.105 + 0.012 * sin(i * 2 - j) + j * 0.005
+      const curl = 0.014 + 0.007 * cos(i * 3 + j)
+      const points: Point[] = []
+      for (let k = 0; k <= 9; k++) {
+        const t = k / 9
+        const angle = t * PI * 2.35 + sin(i * 4 - j) * 1.3
+        const tangent = (curl + 0.009) * cos(angle) + 0.016 * t
+        const d = radius + 0.03 * sin(PI * t) - 0.024 * t ** 5
+        points.push([
+          x * d + z * tangent,
+          base + 0.041 * (0.5 - t) + curl * sin(angle),
+          -0.029 + z * d - x * tangent,
+        ])
+      }
+      b.line(i % 3 === 0 ? 0x47332a : hair, 0.012, ...points)
+      if (i % 2 === 0)
+        b.line(0x584135, 0.0035, ...points.map(([u, v, w]): Point => [u + x * 0.01, v + 0.005, w + z * 0.01]))
     }
   }
+  const hatStart = b.pos.length
   b.shell(
     wool,
     [
@@ -207,6 +306,18 @@ function makeHead() {
     )
   }
   b.oval(0xac701c, [0, 0.282, -0.04], 0.027, 0.007, 0.026)
+  // Two worn spots at the crown, where the cuff has caught on branches.
+  b.oval(0x714221, [-0.045, 0.255, -0.148], 0.009, 0.008, 0.006, 7)
+    .oval(0x885327, [-0.03, 0.236, -0.161], 0.005, 0.004, 0.004, 6)
+    .line(0x6a431f, 0.002, [-0.068, 0.235, -0.151], [-0.059, 0.234, -0.154], [-0.063, 0.249, -0.147])
+  // Slouch the beanie backwards and off to one side.
+  for (let i = hatStart; i < b.pos.length; i += 3) {
+    const height = b.pos[i + 1] - 0.15
+    const slouch = max(0, height - 0.051)
+    b.pos[i] -= 0.38 * slouch
+    b.pos[i + 1] += 0.15 * b.pos[i + 2] + 0.086 * b.pos[i] + 0.012
+    b.pos[i + 2] -= 0.45 * slouch
+  }
   return b
 }
 
@@ -215,29 +326,30 @@ function sweatshirt() {
   b.shell(
     hood,
     [
-      [-0.01, 0.172, 0.12],
-      [0.037, 0.181, 0.122],
-      [0.068, 0.197, 0.133, -0.003],
-      [0.109, 0.186, 0.121],
-      [0.134, 0.19, 0.127],
-      [0.181, 0.175, 0.118],
-      [0.29, 0.181, 0.117],
+      [-0.01, 0.19, 0.12],
+      [0.021, 0.209, 0.146, -0.007],
+      [0.041, 0.213, 0.147, -0.008],
+      [0.061, 0.197, 0.127, -0.003],
+      [0.077, 0.2, 0.139, -0.004],
+      [0.112, 0.194, 0.124],
+      [0.132, 0.202, 0.135],
+      [0.203, 0.19, 0.124],
+      [0.29, 0.197, 0.13],
       [0.405, 0.207, 0.141],
-      [0.464, 0.211, 0.125],
-      [0.501, 0.164, 0.099],
-      [0.513, 0.091, 0.085],
+      [0.464, 0.223, 0.14],
+      [0.512, 0.193, 0.113],
+      [0.537, 0.11, 0.095],
     ],
     20,
     0.9,
-    0.026,
+    0.046,
   )
   b.shell(
     hem,
     [
-      [-0.048, 0.186, 0.121],
-      [-0.039, 0.188, 0.124],
-      [0.024, 0.185, 0.125],
-      [0.042, 0.185, 0.126],
+      [-0.051, 0.209, 0.129],
+      [-0.04, 0.211, 0.132],
+      [0.024, 0.201, 0.13],
     ],
     20,
     0.9,
@@ -253,6 +365,12 @@ function sweatshirt() {
       0.5,
     )
     .oval(skin, [0, 0.525, 0.014], 0.07, 0.1, 0.071)
+  for (let i = 0; i < 82; i++) {
+    const a = (tau * i) / 82,
+      x = cos(a),
+      z = sin(a)
+    b.line(0x496064, 0.002, [0.212 * x, -0.046, 0.134 * z], [0.204 * x, 0.016, 0.133 * z])
+  }
   for (const s of sides) {
     b.line(
       hem,
@@ -270,18 +388,19 @@ function sweatshirt() {
   }
   // Folded hood with a heavy rolled lip.
   b.shell(
-    0x3f5b5e,
+    0x45646c,
     [
-      [0.294, 0.046, 0.017, -0.136],
-      [0.328, 0.109, 0.04, -0.131],
-      [0.4, 0.155, 0.066, -0.125],
-      [0.46, 0.164, 0.091, -0.093],
-      [0.5, 0.152, 0.113, -0.054],
-      [0.54, 0.12, 0.093, -0.035],
+      [0.285, 0.046, 0.017, -0.136],
+      [0.341, 0.128, 0.051, -0.131],
+      [0.392, 0.154, 0.066, -0.125],
+      [0.416, 0.145, 0.052, -0.125],
+      [0.47, 0.164, 0.102, -0.093],
+      [0.52, 0.152, 0.113, -0.054],
+      [0.557, 0.12, 0.093, -0.035],
     ],
     18,
     1,
-    0.022,
+    0.049,
   )
     .line(
       hem,
@@ -367,6 +486,12 @@ function schoolBag() {
       )
       .line(eye, 0.004, [s * 0.011, 0.232, -0.3], [s * 0.011, 0.264, -0.3])
   }
+  b.line(0xb39465, 0.005, [-0.11, 0.156, -0.317], [-0.12, 0.135, -0.324], [-0.112, 0.113, -0.322]).line(
+    0x805a36,
+    0.007,
+    [-0.112, 0.117, -0.322],
+    [-0.12, 0.088, -0.323],
+  )
   return b
 }
 
@@ -403,19 +528,22 @@ function groceries() {
 }
 
 function sleeve(s: number) {
-  const b = new Surface()
+  const b = new Surface(0.21 * s)
   b.shell(
     hood,
     [
-      [-0.298, 0.066, 0.071],
+      [-0.308, 0.069, 0.07],
+      [-0.289, 0.075, 0.077],
       [-0.261, 0.079, 0.078],
       [-0.239, 0.075, 0.075],
       [-0.211, 0.083, 0.08],
       [-0.152, 0.076, 0.082],
-      [-0.072, 0.081, 0.087],
-      [0.01, 0.087, 0.085],
-      [0.056, 0.065, 0.067],
-      [0.072, 0.022, 0.028],
+      [-0.072, 0.085, 0.091],
+      [-0.022, 0.089, 0.098],
+      [0.013, 0.084, 0.095, 0, -0.006 * s],
+      [0.043, 0.069, 0.073, 0, -0.021 * s],
+      [0.067, 0.045, 0.047, 0, -0.04 * s],
+      [0.073, 0.018, 0.025, 0, -0.05 * s],
     ],
     14,
     1,
@@ -436,10 +564,23 @@ function sleeve(s: number) {
       0.7,
     )
     for (let i = -1; i <= 1; i++) {
-      const c = i === 0 ? 0x30414d : 0x633535
+      const c = i === 0 ? 0x344961 : 0x70342e
       b.line(c, 0.005, [0.033 * i, -0.287, -0.088], [0.033 * i, -0.226, -0.093], [0.033 * i, -0.156, -0.087])
       const y = -0.223 + 0.037 * i
       b.line(c, 0.006, [-0.055, y, -0.079], [0, y, -0.095], [0.055, y, -0.079])
+      b.line(
+        0xc49356,
+        0.002,
+        [-0.055, y + 0.009, -0.079],
+        [0, y + 0.009, -0.096],
+        [0.055, y + 0.009, -0.079],
+      ).line(
+        0xbf915a,
+        0.002,
+        [0.033 * i + 0.008, -0.287, -0.088],
+        [0.033 * i + 0.008, -0.226, -0.093],
+        [0.033 * i + 0.008, -0.156, -0.087],
+      )
     }
     for (let i = -2; i <= 2; i++)
       for (const edge of sides) {
@@ -456,95 +597,118 @@ function sleeve(s: number) {
 }
 
 function hand(s: number) {
-  const b = new Surface()
+  const b = new Surface(0.21 * s)
   b.shell(
     hood,
     [
-      [-0.258, 0.05, 0.058],
-      [-0.226, 0.063, 0.06],
-      [-0.202, 0.058, 0.056],
-      [-0.175, 0.07, 0.067],
-      [-0.142, 0.068, 0.071],
-      [-0.113, 0.081, 0.083],
-      [-0.077, 0.074, 0.073],
-      [-0.056, 0.079, 0.081],
-      [0.008, 0.07, 0.074],
+      [-0.237, 0.055, 0.053],
+      [-0.208, 0.066, 0.064],
+      [-0.187, 0.06, 0.06],
+      [-0.166, 0.076, 0.072],
+      [-0.142, 0.063, 0.068],
+      [-0.113, 0.084, 0.087],
+      [-0.09, 0.077, 0.075],
+      [-0.072, 0.071, 0.072],
+      [-0.05, 0.082, 0.085],
+      [-0.026, 0.079, 0.075],
+      [0.008, 0.074, 0.075],
       [0.041, 0.039, 0.037],
     ],
     14,
     1,
-    0.045,
+    0.049,
   )
     .shell(hem, [
-      [-0.278, 0.045, 0.047],
-      [-0.238, 0.057, 0.058],
+      [-0.265, 0.049, 0.049],
+      [-0.218, 0.057, 0.058],
     ])
-    .oval(skin, [0, -0.309, 0.003], 0.035, 0.069, 0.047)
-    .oval(skin, [-s * 0.022, -0.325, 0.041], 0.022, 0.035, 0.02)
+    .oval(skin, [0, -0.303, 0.003], 0.031, 0.075, 0.042)
+    .oval(skin, [-s * 0.022, -0.325, 0.041], 0.018, 0.035, 0.017)
   for (let i = 0; i < 4; i++) {
-    const z = (i - 1.5) * 0.021
-    b.oval(i % 2 ? 0xb56b48 : skin, [s * 0.007, -0.356, z], 0.024, 0.033 + 0.004 * sin(i), 0.013, 7)
+    const z = (i - 1.5) * 0.02
+    const tip = s > 0 ? -0.38 : -0.391 - 0.019 * sin(0.9 * i)
+    b.line(
+      i % 2 ? 0xb56b48 : skin,
+      0.011,
+      [s * 0.009, -0.335, z],
+      [s * 0.016, -0.365, z],
+      [s * (0.011 - 0.006 * i), tip, z],
+      [-s * 0.011, tip + 0.007, z],
+    )
+  }
+  for (let i = 0; i < 32; i++) {
+    const a = (tau * i) / 32
+    b.line(
+      0x466469,
+      0.002,
+      [0.049 * cos(a), -0.262, 0.049 * sin(a)],
+      [0.056 * cos(a), -0.222, 0.057 * sin(a)],
+    )
   }
   return b
 }
 
 function thigh(s: number) {
-  const b = new Surface()
+  const b = new Surface(0.23 * s)
   b.shell(
     pants,
     [
-      [-0.422, 0.079, 0.085],
-      [-0.372, 0.084, 0.085],
-      [-0.34, 0.08, 0.08],
-      [-0.316, 0.085, 0.087],
-      [-0.235, 0.088, 0.089],
+      [-0.445, 0.074, 0.074],
+      [-0.422, 0.093, 0.096],
+      [-0.39, 0.085, 0.087],
+      [-0.361, 0.092, 0.096],
+      [-0.34, 0.088, 0.085],
+      [-0.316, 0.095, 0.094],
+      [-0.235, 0.094, 0.099],
       [-0.101, 0.102, 0.107],
       [-0.028, 0.105, 0.113],
       [0.048, 0.084, 0.099],
     ],
     16,
     0.91,
-    0.024,
+    0.041,
   )
   b.shell(
-    0x584638,
+    0x614e40,
     [
-      [-0.165, 0.028, 0.012, -0.094],
-      [-0.143, 0.066, 0.014, -0.094],
-      [-0.057, 0.069, 0.014, -0.106],
+      [-0.132, 0.024, 0.012, -0.103],
+      [-0.113, 0.057, 0.014, -0.104],
+      [-0.057, 0.062, 0.014, -0.106],
       [-0.05, 0.062, 0.015, -0.106],
     ],
     12,
     0.65,
   )
-    .line(0x9e8059, 0.0025, [-0.062, -0.059, -0.119], [0.062, -0.059, -0.119])
+    .line(0x9e8059, 0.0025, [-0.06, -0.059, -0.113], [0, -0.071, -0.122], [0.06, -0.059, -0.113])
+    .line(0x4c3a2f, 0.003, [-0.057, -0.104, -0.11], [0, -0.13, -0.116], [0.057, -0.104, -0.11])
     .line(0x4c3a2f, 0.004, [s * 0.103, -0.039, 0], [s * 0.087, -0.247, -0.007], [s * 0.081, -0.39, 0.015])
   return b
 }
 
 function shin(s: number) {
-  const b = new Surface()
+  const b = new Surface(0.17 * s)
   b.shell(
     pants,
     [
-      [-0.266, 0.072, 0.076],
-      [-0.18, 0.071, 0.074, -0.005],
-      [-0.13, 0.08, 0.091, -0.008],
-      [-0.089, 0.075, 0.079],
-      [-0.061, 0.082, 0.084],
-      [-0.032, 0.073, 0.079],
-      [0, 0.081, 0.088],
+      [-0.266, 0.082, 0.087],
+      [-0.203, 0.088, 0.088, -0.009],
+      [-0.18, 0.084, 0.083, -0.005],
+      [-0.13, 0.093, 0.097, -0.008],
+      [-0.089, 0.088, 0.09],
+      [-0.061, 0.093, 0.094],
+      [-0.032, 0.081, 0.087],
+      [0, 0.086, 0.089],
       [0.045, 0.061, 0.064],
     ],
     16,
     0.95,
-    0.032,
+    0.05,
   )
-    .shell(0x715946, [
-      [-0.286, 0.073, 0.075],
-      [-0.281, 0.08, 0.082],
-      [-0.23, 0.08, 0.082],
-      [-0.224, 0.073, 0.075],
+    .shell(0x796151, [
+      [-0.271, 0.082, 0.088],
+      [-0.266, 0.093, 0.099],
+      [-0.227, 0.094, 0.096],
+      [-0.222, 0.085, 0.085],
     ])
     .shell(skin, [
       [-0.408, 0.038, 0.047],
@@ -624,12 +788,23 @@ function sneaker(s: number) {
       [0.036, 0.022 - 0.008 * i, 0.08 + i * 0.026],
     )
   }
+  b.line(0xb2a687, 0.006, [-0.043, -0.043, -0.076], [0, -0.045, -0.087], [0.043, -0.043, -0.076]).line(
+    0x56493a,
+    0.004,
+    [0, -0.037, -0.086],
+    [0, 0.02, -0.072],
+  )
+  for (let i = 0; i < 4; i++) {
+    const x = (i - 1.5) * 0.021
+    b.line(0x736448, 0.003, [x, -0.06, -0.085], [x + 0.009, -0.071, -0.084])
+  }
   return b
 }
 
 export function createSurvivor(scene: Scene) {
   const mat = new StandardMaterial('survivor-fabric', scene)
   mat.specularColor = new Color3(0.025, 0.025, 0.025)
+  mat.diffuseTexture = makeFabric(scene)
   const root = new TransformNode('survivor', scene)
   const joint = (name: string, parent: TransformNode, x = 0, y = 0, z = 0) => {
     const pivot = new TransformNode(name, scene)
@@ -697,7 +872,7 @@ export function createSurvivor(scene: Scene) {
     )
     neck.rotation.set(
       -0.03 - 0.045 * gait - 0.065 * running + 0.016 * breath,
-      0.103 * swing * gait + 0.068 * sin(t * 0.71) * (1 - gait),
+      0.103 * swing * gait + (0.127 + 0.16 * sin(t * 0.71)) * (1 - gait),
       -0.032 * roll * gait,
     )
 

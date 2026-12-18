@@ -1,6 +1,7 @@
+import type { Leaves } from './leaves'
 import { Batch, type Obstacle, type Vec, tau, randomStream, offset, shade, mix } from './geometry'
 
-export function greenhouse(m: Batch, glass: Batch, solid: Obstacle) {
+export function greenhouse(m: Batch, glass: Batch, leaves: Leaves, solid: Obstacle) {
   const rand = randomStream(7923)
   const wear = randomStream(96)
   const frame = 0x48635a,
@@ -14,14 +15,7 @@ export function greenhouse(m: Batch, glass: Batch, solid: Obstacle) {
       m.rod(node, end, 0.014, 0.013, 0x514f28, 3)
       const dx = (i % 2 === 0 ? 1 : -1) * (0.109 + wear() * 0.103)
       const tip = offset(end, dx, -0.12, -0.07)
-      m.quad(
-        node,
-        offset(node, dx, 0.05, -0.027),
-        tip,
-        offset(end, 0, 0.03, -0.05),
-        mix(0x466229, 0x9c9b3b, wear()),
-        [dx, 0.63, -0.72],
-      )
+      leaves.plant(0, node, tip, dx * 2.85, 0.238, mix(0x466229, 0x9c9b3b, wear()))
       node = end
     }
   }
@@ -41,14 +35,13 @@ export function greenhouse(m: Batch, glass: Batch, solid: Obstacle) {
       const p = offset(stem, 0, j * 0.09, 0)
       const tip = offset(p, Math.cos(a) * l, wear() * 0.21 - 0.035, Math.sin(a) * l)
       const c = mix(0x466131, 0x8e9b43, rand())
-      m.quad(
+      leaves.plant(
+        0,
         p,
-        offset(tip, -Math.sin(a) * 0.085, 0, Math.cos(a) * 0.085),
-        offset(tip, Math.cos(a) * 0.13, -0.16, Math.sin(a) * 0.13),
-        offset(tip, Math.sin(a) * 0.085, 0, -Math.cos(a) * 0.085),
-        shade(c, 0.73),
-        [Math.cos(a) * 0.56, 0.84, Math.sin(a) * 0.56],
-        c,
+        offset(tip, Math.cos(a) * 0.11, 0.03, Math.sin(a) * 0.11),
+        a + Math.PI * 0.5,
+        0.34,
+        shade(c, 1.14),
       )
       if (fruit && rand() < 0.28)
         m.clump(offset(tip, 0, -0.08, 0), 0.074, 0.08, 0.074, rand() > 0.2 ? 0xd34520 : 0xd58722)
@@ -82,7 +75,14 @@ export function greenhouse(m: Batch, glass: Batch, solid: Obstacle) {
       for (let j = 0; j < 21; j++) {
         const px = 1 + wear() * 2.49
         const p: Vec = [px * s, 4.32 - px * 0.389, z - 0.116]
-        m.clump(p, 0.26, 0.14, 0.24, mix(0x42633a, 0x8a9436, wear()))
+        leaves.plant(
+          0,
+          offset(p, 0, 0.17, 0),
+          offset(p, s * 0.24, -0.25, -0.16),
+          s * 0.13,
+          0.47,
+          mix(0x42633a, 0x8a9436, wear()),
+        )
         if (j % 4 === 0) ivy(p, 2 + Math.floor(wear() * 9))
       }
       for (let row = 0; row < 2; row++)
@@ -226,7 +226,14 @@ export function greenhouse(m: Batch, glass: Batch, solid: Obstacle) {
     m.rod([-3.5, 3, z], [3.5, 3, z], 0.032, 0.032, frame)
     for (let k = 0; k < 14; k++) {
       const x = rand() * 6.6 - 3.3
-      m.clump([x, 3 + Math.sin((k * tau) / 14) * 0.09, z], 0.35, 0.19, 0.28, mix(0x435f30, 0x92a048, rand()))
+      leaves.plant(
+        0,
+        [x, 3.16, z],
+        [x + 0.16, 2.85 + Math.sin((k * tau) / 14) * 0.09, z - 0.32],
+        x * 0.21,
+        0.65,
+        mix(0x435f30, 0x92a048, rand()),
+      )
       if (Math.abs(x) > 1.52 && wear() < 0.46) ivy([x, 2.96, z], wear() * 8 + 2)
       if (rand() < 0.37)
         for (let j = 0; j < 7; j++) {

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GOOPIN’ · The survivor</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <canvas aria-label="Drag to turn the survivor, scroll to zoom, right-drag to pan"></canvas>
+    <header>
+      <a href="/">← GOOPIN’</a>
+      <h1>The survivor</h1>
+      <p>01 &nbsp; / &nbsp; The Willow</p>
+    </header>
+    <div id="loading" role="status">Loading the survivor…</div>
+    <footer>
+      <div>Drag to turn &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Right-drag to pan</div>
+      <nav aria-label="Character preview">
+        <section aria-label="Animation">
+          <button data-speed="0" aria-pressed="true">Idle</button>
+          <button data-speed="3.2" aria-pressed="false">Walk</button>
+          <button data-speed="5.3" aria-pressed="false">Run</button>
+        </section>
+        <button id="bag">Try backpack</button>
+        <button id="reset">Reset view</button>
+      </nav>
+    </footer>
+    <script type="module" src="/src/character.ts"></script>
+  </body>
+</html>

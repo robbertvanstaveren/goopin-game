@@ -1,0 +1,108 @@
+body {
+  margin: 0;
+  color: #fffbeb;
+  font-family: Barlow, sans-serif;
+  background: radial-gradient(ellipse at 50% 37%, #606356, #353d38 57%, #151f1d);
+}
+canvas {
+  display: block;
+  width: 100vw;
+  height: 100dvh;
+  touch-action: none;
+  outline: 0;
+  cursor: grab;
+}
+canvas:active {
+  cursor: grabbing;
+}
+header,
+footer,
+#loading {
+  position: fixed;
+  pointer-events: none;
+}
+header {
+  top: 5%;
+  left: 4%;
+}
+a,
+p,
+h1 {
+  font-family: 'Barlow Condensed', sans-serif;
+  text-transform: uppercase;
+}
+a {
+  color: #ffd37c;
+  text-decoration: none;
+  pointer-events: auto;
+  font-size: 1.35rem;
+}
+h1 {
+  font-size: clamp(2rem, 4vw, 4rem);
+  line-height: 1;
+  margin: 14px 0 8px;
+}
+p {
+  color: #d1d1b9;
+  letter-spacing: 2px;
+  margin: 0;
+}
+#loading {
+  inset: 48% 0 auto;
+  text-align: center;
+}
+footer {
+  bottom: 4%;
+  left: 4%;
+  font-size: 14px;
+  color: #dedfcf;
+}
+nav,
+section {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+nav {
+  margin-top: 12px;
+  gap: 12px;
+}
+button {
+  border: 1px solid #fff4;
+  border-radius: 4px;
+  padding: 0.6em 1em;
+  color: #fffbeb;
+  background: #101815b8;
+  font: inherit;
+  pointer-events: auto;
+  cursor: pointer;
+}
+button:hover {
+  border-color: #ffd37c;
+}
+button[aria-pressed='true'] {
+  background: #ffd37c;
+  color: #202921;
+  border-color: transparent;
+}
+@media (max-width: 900px) {
+  footer {
+    width: 92%;
+    font-size: 12px;
+    text-align: center;
+  }
+  nav {
+    justify-content: center;
+    gap: 5px;
+  }
+  button {
+    padding: 0.5em;
+  }
+  h1 {
+    font-size: 22px;
+    margin-top: 4px;
+  }
+  p {
+    display: none;
+  }
+}

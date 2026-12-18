@@ -1,6 +1,6 @@
 # GOOPIN’ · The Outskirts
 
-A desktop-browser prototype of the walk from the willow to the greenhouse. Everything you see in the playable world is generated with Babylon.js geometry. The reference paintings live in `concept-art`.
+A desktop-browser prototype of the walk from the willow to the greenhouse. The survivor is a rigged Blender model. Babylon.js builds the surrounding world. The reference paintings live in `concept-art`.
 
 ## Start locally
 
@@ -25,9 +25,25 @@ Click the scene once, then move the mouse freely. In browsers without pointer ca
 
 One IndexedDB save lives in the current browser profile and origin. Closing the game keeps the save. Clearing site data removes it. Use a single tab for play. A second tab with an older save will show a reload warning if it tries to overwrite newer progress.
 
+## Character
+
+Open [the survivor preview](http://127.0.0.1:5173/character/) to rotate, zoom, switch bags and try idle, walk and run. It uses the game model and pose code without accessing your save.
+
+The editable source is [survivor.blend](art/survivor/survivor.blend). The game loads [survivor.glb](public/models/survivor.glb) directly. Blender is only needed to edit or regenerate the art.
+
+The first model uses Day One v02 for the outfit and Day Eight for the backpack. The front of the face is an interpretation. The Blender file contains 15 meshes on one 14-joint armature. Use the Outliner to show the hidden Willow rig or Satchel. For material preview use the packed texture and Dye vertex colors. The rest pose in Blender differs from the game because `src/survivor.ts` drives the joints at runtime.
+
+To edit by hand, save a separate copy of the blend file. Export all objects, including both bags, as glTF Binary with skinning, active vertex colors and Y up. Keep the joint names, Tomatoes and Satchel unchanged. Replace the GLB and run the tests. Check both bags and the sleeves, waist and shoes through a full stride.
+
+To regenerate the initial model from [build.py](art/survivor/build.py), run the following command at the project root. **This overwrites both the blend file and the GLB**, including any manual edits at those paths. Tested with Blender 5.3.1 and the bundled glTF exporter.
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 --python art/survivor/build.py
+```
+
 ## Development
 
-- `npm test` runs the inventory, movement and home rules with Vitest.
+- `npm test` checks the inventory, movement and home rules plus the character rig and asset format with Vitest.
 - `npm run build` checks TypeScript and generates a static build in `dist/`.
 - `npm run preview` serves the production build at [the preview address](http://127.0.0.1:4173/). The different port has a separate save.
 

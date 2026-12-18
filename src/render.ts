@@ -41,7 +41,7 @@ function sky(scene: Scene) {
   dome.isPickable = false
 }
 
-export function renderer(canvas: HTMLCanvasElement, g: Game) {
+export async function renderer(canvas: HTMLCanvasElement, g: Game) {
   const engine = new Engine(canvas, true, { stencil: true, preserveDrawingBuffer: false }, false)
   function resize() {
     engine.setHardwareScalingLevel(
@@ -85,7 +85,12 @@ export function renderer(canvas: HTMLCanvasElement, g: Game) {
   }
   const boundary = scene.meshes.length
   const refresh = props(scene, terrain)
-  const hero = createSurvivor(scene)
+  const hero = await createSurvivor(scene)
+  // Soft skylight skimming across the folds when the willow blocks the sun.
+  const bounce = new DirectionalLight('Canal reflection', new Vector3(1, -0.65, 0.46).normalize(), scene)
+  bounce.diffuse = new Color3(1, 0.88, 0.75)
+  bounce.intensity = 1.65
+  bounce.includedOnlyMeshes = hero.root.getChildMeshes()
   for (const m of scene.meshes.slice(boundary)) {
     m.receiveShadows = true
     shadows.addShadowCaster(m, false)

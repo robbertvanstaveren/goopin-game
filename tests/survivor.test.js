@@ -1,0 +1,41 @@
+import { readFileSync } from 'node:fs'
+import { expect, test } from 'vitest'
+
+// Guard the interface between the editable Blender rig and the in-game poses.
+const file = readFileSync(new URL('../public/models/survivor.glb', import.meta.url))
+const gltf = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)))
+
+test('survivor is a self-contained glTF 2 model with baked fabric and joint weights', () => {
+  expect(file.toString('ascii', 0, 4)).toBe('glTF')
+  expect(file.readUInt32LE(4)).toBe(2)
+  expect(file.readUInt32LE(8)).toBe(file.length)
+  expect(gltf.buffers.every((b) => !b.uri)).toBe(true)
+  expect(gltf.images[0].bufferView).toBeDefined()
+  for (const mesh of gltf.meshes) {
+    for (const { attributes } of mesh.primitives) {
+      expect(Object.keys(attributes)).toEqual(
+        expect.arrayContaining(['NORMAL', 'COLOR_0', 'TEXCOORD_0', 'JOINTS_0', 'WEIGHTS_0']),
+      )
+    }
+  }
+})
+
+test('the game can pose each joint and change bags independently', () => {
+  const names = gltf.skins[0].joints.map((index) => gltf.nodes[index].name)
+  const limbs = ['L', 'R'].flatMap((side) =>
+    ['Arm', 'Elbow', 'Thigh', 'Shin', 'Foot'].map((j) => j + '.' + side),
+  )
+  expect(names).toEqual(expect.arrayContaining(['Hips', 'Chest', 'Neck', 'Handle', ...limbs]))
+  for (const name of ['Tomatoes', 'Satchel']) {
+    const node = gltf.nodes.find((node) => node.name === name)
+    expect(node.mesh).toBeDefined()
+    expect(node.skin).toBe(0)
+  }
+  for (const [name, y] of [
+    ['Hips', 0.892],
+    ['Shin.L', -0.41],
+    ['Foot.R', -0.4],
+  ]) {
+    expect(gltf.nodes.find((n) => n.name === name).translation[1]).toBeCloseTo(y, 4)
+  }
+})

@@ -54,7 +54,7 @@ async function start() {
     label('warning', msg)
     show('warning', true)
   })
-  const { frame, terrain, refresh, scene, engine } = renderer(canvas, g)
+  const { frame, terrain, refresh, scene, engine } = await renderer(canvas, g)
   const keys = new Set<string>()
   const size = () => (g.packed ? 4 : 3)
   const distance = (p: Point) => Math.hypot(p.x - g.player.x, p.z - g.player.z)

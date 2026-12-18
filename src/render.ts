@@ -65,11 +65,16 @@ export async function renderer(canvas: HTMLCanvasElement, g: Game) {
   const sun = new DirectionalLight('Morning', new Vector3(0.66, -1, -0.51).normalize(), scene)
   sun.intensity = 0.69
   sun.diffuse = new Color3(1, 0.942, 0.83)
-  sun.position.set(-20, 30, 28)
   sun.shadowMinZ = 2
   sun.shadowMaxZ = 75
   sun.shadowFrustumSize = 51
-  const shadows = new ShadowGenerator(2048, sun)
+  // Follow the player in light space, one shadow texel at a time to keep edges stable.
+  const resolution = 2048
+  const texel = sun.shadowFrustumSize / resolution
+  const right = Vector3.Cross(Vector3.Up(), sun.direction).normalize()
+  const upLight = Vector3.Cross(sun.direction, right).normalize()
+  const snap = (v: number) => Math.round(v / texel) * texel - v
+  const shadows = new ShadowGenerator(resolution, sun)
   shadows.usePercentageCloserFiltering = true
   shadows.filteringQuality = ShadowGenerator.QUALITY_HIGH
   shadows.bias = 0.00015
@@ -103,6 +108,10 @@ export async function renderer(canvas: HTMLCanvasElement, g: Game) {
   function frame(dt: number, speed: number, facing: number) {
     const p = g.player
     hero.root.position.set(p.x, 0, p.z)
+    sun.position.copyFrom(hero.root.position)
+    sun.direction.scaleAndAddToRef(-39, sun.position)
+    right.scaleAndAddToRef(snap(Vector3.Dot(right, sun.position)), sun.position)
+    upLight.scaleAndAddToRef(snap(Vector3.Dot(upLight, sun.position)), sun.position)
     feet.position.copyFrom(hero.root.position)
     const delta = facing - hero.root.rotation.y
     hero.root.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 16))

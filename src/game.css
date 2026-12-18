@@ -342,7 +342,7 @@ dd {
 .stash p[role] {
   color: var(--gold);
 }
-.stash button:last-child {
+.stash > button:last-child {
   justify-content: center;
   background: var(--gold);
   color: #242d20;
@@ -394,4 +394,58 @@ canvas.looking {
 #pause dd:has(input) {
   display: flex;
   align-items: center;
+}
+.stash nav {
+  display: flex;
+  gap: 6px;
+  position: sticky;
+  top: -22px;
+  background: #1a231b;
+  z-index: 1;
+}
+.stash nav button {
+  justify-content: center;
+}
+.stash nav [aria-pressed='true'],
+.stash .bulk,
+.camp-recipe button:enabled {
+  color: var(--gold);
+  background: #d7ac4422;
+}
+.stash button,
+.camp-recipe div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: flex-start;
+}
+.stash svg {
+  width: 29px;
+  height: 29px;
+  flex-shrink: 0;
+}
+.stash span,
+.camp-recipe small {
+  margin-left: auto;
+  color: var(--gold);
+}
+.camp-recipe {
+  padding: 9px 13px;
+  border: 1px solid #fff3;
+  border-radius: 6px;
+  margin-bottom: 12px;
+}
+.camp-recipe h3 {
+  margin-top: 0;
+}
+.camp-recipe div {
+  margin: 5px 0;
+}
+.camp-recipe button {
+  justify-content: center;
+  margin-top: 8px;
+}
+.camp-recipe button:disabled {
+  opacity: 0.57;
+  cursor: default;
 }

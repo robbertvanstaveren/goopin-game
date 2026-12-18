@@ -1,0 +1,113 @@
+.atlas {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #111b17a6;
+  backdrop-filter: blur(5px);
+  z-index: 5;
+}
+.atlas article {
+  background: #1d281f;
+  color: #f9edcf;
+  width: min(820px, 96vw, 95vh);
+  max-height: 97vh;
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid #cdb99380;
+  border-radius: 10px;
+}
+.atlas header,
+.atlas footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.atlas h2 {
+  margin: 0 0 9px;
+  font:
+    700 32px 'Barlow Condensed',
+    sans-serif;
+}
+.atlas button {
+  background: #1c281fef;
+  color: #fff4d8;
+  border-radius: 4px;
+  padding: 7px 10px;
+  font-size: clamp(11px, 1.8vh, 16px);
+  border: 1px solid #ffe6aa66;
+}
+.atlas button:hover,
+.atlas button:focus-visible,
+.atlas .pinned {
+  background: #804221;
+  z-index: 2;
+  outline: 2px solid #ffc058;
+}
+.paper {
+  position: relative;
+}
+.paper svg {
+  width: 100%;
+  display: block;
+}
+.paper button {
+  white-space: nowrap;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 2px 3px #312c2444;
+}
+.paper small {
+  color: #ffcb5b;
+  margin-left: 0.14em;
+  font-size: 1em;
+}
+.player-dot,
+.dropped {
+  position: absolute;
+  background: #fff2cf;
+  box-shadow: 0 1px 5px #312c24;
+  pointer-events: none;
+}
+.player-dot {
+  width: 21px;
+  height: 24px;
+  clip-path: polygon(50% 0, 100% 100%, 50% 83%, 0 100%);
+}
+.player-dot:after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  background: #d74926;
+  clip-path: inherit;
+}
+.dropped {
+  width: 11px;
+  height: 11px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  background: #ffcb5b;
+  border: 1px solid #443e22;
+}
+.atlas footer {
+  margin-top: 12px;
+  color: #ded6b7;
+  font-size: 14px;
+}
+.atlas footer b {
+  color: #ffa36a;
+}
+@media (max-height: 700px) {
+  .atlas article {
+    padding: 9px;
+  }
+  .atlas h2 {
+    font-size: 23px;
+  }
+  .atlas footer {
+    font-size: 12px;
+  }
+  .paper button {
+    padding: 3px;
+  }
+}

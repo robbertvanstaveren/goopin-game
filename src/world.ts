@@ -1,3 +1,5 @@
+import { west } from './environment/west'
+import { towpath } from './environment/towpath'
 import { Glass } from './environment/glass'
 import type { Scene } from '@babylonjs/core/scene'
 import {
@@ -18,24 +20,41 @@ import { district } from './environment/district'
 const pathCenter = (z: number) => -1.05 * Math.sin(Math.max(0, Math.min(1, z / 15)) * Math.PI)
 const pathDistance = (x: number, z: number) =>
   Math.min(
-    Math.abs(x - pathCenter(z)) - 1.05,
+    Math.hypot(x - pathCenter(z), Math.max(0, z - 33)) - 1.05,
+    // Market lane, foundry road and the return route past the lock.
+    Math.hypot(Math.max(-53 - x, 0, x + 1), z - 8.8 - 0.86 * Math.sin(x * 0.29)) - 1.22,
+    Math.hypot(Math.max(-54 - x, 0, x + 6), z - 22.1 - 0.63 * Math.cos(x * 0.17)) - 1.46,
+    Math.hypot(Math.max(-52 - x, 0, x + 4), z - 35.84 + 0.89 * Math.cos(x * 0.21)) - 1.21,
+    Math.hypot(x + 39 + 0.75 * Math.sin(z * 0.29), Math.max(3 - z, 0, z - 48)) - 1.46,
+    Math.hypot(x + 12 + 0.82 * Math.sin(z * 0.24), Math.max(8 - z, 0, z - 38)) - 1.09,
+    Math.hypot(x + 26, Math.max(10 - z, 0, z - 39)) - 1.03,
+    Math.hypot(x + 51, Math.max(10 - z, 0, z - 39)) - 1.18,
+    Math.hypot(x - 5.3 + 0.64 * Math.cos(z * 0.27), Math.max(18 - z, 0, z - 44)) - 1.11,
+    Math.hypot(x + 6, Math.max(31 - z, 0, z - 47)) - 1.02,
+    Math.hypot(Math.max(-6 - x, 0, x - 6), z - 40) - 0.96,
+    Math.hypot(Math.max(-12 - x, 0, x - 6), z - 31) - 0.92,
     Math.hypot((x - 1) * 0.86, z - 1) - 3,
     Math.hypot(Math.max(-x, 0, x - 6), z - 15) - 0.78,
     Math.hypot(x - 6, Math.max(15 - z, 0, z - 21)) - 0.92,
   )
-const indoor = (x: number, z: number) => x > -3.55 && x < 3.55 && z > 16.9 && z < 27.1
+const indoor = (x: number, z: number) =>
+  (x > -3.55 && x < 3.55 && z > 16.9 && z < 27.1) ||
+  (x < -2.4 && x > -9.6 && z > 41.9 && z < 48.1) ||
+  (x < -43 && x > -57 && z > 28 && z < 44) ||
+  (x < -19 && x > -34 && z > 2 && z < 16) ||
+  (x < -43 && x > -57 && z > 1 && z < 16)
 const groundDist = (x: number, z: number) =>
   pathDistance(x, z) + 0.13 * Math.sin(z * 1.6) + 0.14 * Math.sin(z * 4.6 - x * 4)
 const clamp = (t: number) => Math.max(0, Math.min(1, t))
 
 function ground(m: Batch) {
   const rand = randomStream(97021)
-  const nx = 118,
-    nz = 160
+  const nx = 206,
+    nz = 194
   for (let i = 0; i <= nz; i++)
     for (let j = 0; j <= nx; j++) {
-      const x = 9 - (nx - j) * 0.25,
-        z = i * 0.3 - 10
+      const x = 9 - (nx - j) * 0.36,
+        z = i * 0.36 - 10
       const verge = groundDist(x, z)
       const patch =
         Math.sin(x * 0.71 + z) * 0.22 +
@@ -52,7 +71,7 @@ function ground(m: Batch) {
       const k = m.vertex([x, 0, z], up, shade(color, contact * (0.92 + rand() * 0.13)))
       if (i > 0 && j > 0) m.join(k, k - (nx + 1), k - (nx + 2), k - 1)
     }
-  m.box(-28, -0.04, 13, 16, 0.07, 105, 0x607041)
+  m.box(-33, -0.15, 23, 84, 0.19, 96, 0x607041)
   m.box(-5, -0.05, 52, 28, 0.08, 29, 0x617249)
   m.box(-5, -0.05, -22, 28, 0.08, 24, 0x617249)
 }
@@ -60,9 +79,9 @@ function ground(m: Batch) {
 // Small details are distributed by surface. Keep props and the walking line free.
 function meadow(m: Batch, leaves: Leaves) {
   const rand = randomStream(23761)
-  for (let i = 0; i < 10000; i++) {
-    const x = -15 + rand() * 24,
-      z = -5 + rand() * 39
+  for (let i = 0; i < 24500; i++) {
+    const x = i < 9000 ? -15 + rand() * 24 : -62 + rand() * 71,
+      z = i < 9000 ? -5 + rand() * 39 : -6 + rand() * 61
     if (indoor(x, z)) continue
     const d = groundDist(x, z)
     if (d < rand() * 0.5 - 0.24) {
@@ -378,7 +397,7 @@ function woodland(m: Batch, far: Batch, leaves: Leaves, solid: Obstacle) {
   }
   for (const [x, z, h] of [
     [-5, 1, 6.4],
-    [-8, 8, 7.5],
+    [-8, 6, 7.5],
     [-5, 12, 7.7],
     [-13, 17, 7.2],
     [-7, 26, 6.1],
@@ -388,27 +407,59 @@ function woodland(m: Batch, far: Batch, leaves: Leaves, solid: Obstacle) {
     [5, -5, 7.2],
   ])
     tree(m, x, z, h, true)
+  for (const [x, z] of [
+    [-16, 2],
+    [-16, 12],
+    [-19, 20],
+    [-36, 15],
+    [-39, 50],
+    [-29, 50],
+    [-45, 49],
+    [-58, 24],
+    [-14, 45],
+    [-13, 51],
+    [3, 48],
+    [-2, 38],
+    [-19, 27],
+    [-32, 24],
+    [-47, 18],
+    [-55, -2],
+    [-33, -3],
+    [-28, -1],
+    [-35, 39],
+    [-17, 39],
+  ]) {
+    tree(m, x, z, 5.3 + rand() * 3.6, true)
+    for (let j = 0; j < 5; j++)
+      shrub(m, leaves, [x + rand() * 3 - 1.5, 0.42, z + rand() * 3 - 1.5], 0.9 + rand() * 0.64, rand)
+  }
   for (let i = 0; i < 17; i++) {
-    tree(far, -18 - rand() * 6, i * 3 - 9, 6 + rand() * 7, false)
-    tree(far, -17 + rand() * 36, -12 - rand() * 6, 5 + rand() * 6, false)
-    tree(far, -16 + rand() * 27, 37 + rand() * 6, 5 + rand() * 4, false)
+    tree(far, -63 - rand() * 4, i * 4 - 9, 6 + rand() * 7, false)
+    tree(far, -60 + rand() * 68, -12 - rand() * 6, 5 + rand() * 6, false)
+    tree(far, -63 + rand() * 71, 56 + rand() * 6, 5 + rand() * 4, false)
   }
   for (let i = 0; i < 50; i++) {
-    shrub(far, leaves, [-17, 0.15 + rand() * 0.43, i - 9], 1.03 + rand() * 0.69, rand)
+    shrub(far, leaves, [-62, 0.15 + rand() * 0.43, i * 1.3 - 9], 1.03 + rand() * 0.69, rand)
     if (i < 30) {
-      shrub(far, leaves, [i - 18, 0.21 + rand() * 0.62, -7 - rand() * 0.55], 1.23 + rand() * 0.71, rand)
-      shrub(far, leaves, [i - 18, 0.1 + rand() * 0.34, 35 + rand() * 0.6], 0.83 + rand() * 0.93, rand)
+      shrub(
+        far,
+        leaves,
+        [i * 2.39 - 62, 0.21 + rand() * 0.62, -7 - rand() * 0.55],
+        1.23 + rand() * 0.71,
+        rand,
+      )
+      shrub(far, leaves, [i * 2.39 - 62, 0.1 + rand() * 0.34, 55 + rand() * 0.6], 0.83 + rand() * 0.93, rand)
     }
   }
   // Soft bands of trees beyond the hedge hide the horizon between trunks.
   for (let j = 0; j < 52; j++) {
-    const x = noise() * 42 - 26
+    const x = noise() * 79 - 65
     const h = 2 + noise() * 4
     const tint = mix(0x3e5946, 0x697b4f, noise())
     for (const [x0, z0, yaw] of [
-      [x, 44 + noise() * 4, 0],
+      [x, 59 + noise() * 4, 0],
       [x, -16 - noise() * 4, 0],
-      [-23 - noise() * 4, x + 14, Math.PI * 0.5],
+      [-65 - noise() * 4, x + 58, Math.PI * 0.5],
     ]) {
       const size = h + 1.6
       leaves.plant(1, [x0, -1, z0], [x0, size, z0], yaw, 7, tint, 0.83)
@@ -440,7 +491,7 @@ function woodland(m: Batch, far: Batch, leaves: Leaves, solid: Obstacle) {
   for (let j = 0; j < 124; j++) {
     const x = rand() * 24 - 16,
       z = rand() * 36 - 3
-    if (Math.abs(x) < 4.8 || (x > 4 && z < 23 && z > 12)) continue
+    if (groundDist(x, z) < 0.28 || Math.abs(x) < 4.8 || (x > 4 && z < 23 && z > 12)) continue
     shrub(m, leaves, [x, 0.07, z], rand() * 0.55 + 0.41, rand)
   }
 }
@@ -455,6 +506,8 @@ export function buildWorld(scene: Scene, solid: Obstacle) {
   meadow(m, leaves)
   m.finish(scene, 'detail')
   greenhouse(m, glass, leaves, solid)
+  west(m, leaves, solid)
+  towpath(m, leaves, solid)
   m.finish(scene, 'structures')
   glass.finishGlass(scene)
   woodland(m, far, leaves, solid)

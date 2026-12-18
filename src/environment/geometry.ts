@@ -44,6 +44,11 @@ export class Batch {
   protected uv: number[] = []
 
   finish(scene: Scene, name: string, alpha = 1) {
+    const mesh = this.mesh(scene, name, alpha)
+    mesh.freezeWorldMatrix()
+    return mesh.material as StandardMaterial
+  }
+  mesh(scene: Scene, name: string, alpha = 1) {
     const mesh = new Mesh('world:' + name, scene)
     const mat = new StandardMaterial('paint:' + name, scene)
     mat.specularColor = alpha === 1 ? Color3.Black() : new Color3(0.3, 0.35, 0.34)
@@ -59,13 +64,12 @@ export class Batch {
     mesh.material = mat
     mesh.receiveShadows = alpha === 1
     mesh.isPickable = false
-    mesh.freezeWorldMatrix()
     this.p = []
     this.n = []
     this.c = []
     this.f = []
     this.uv = []
-    return mat
+    return mesh
   }
   vertex(p: Vec, n: Vec, c: number) {
     this.p.push(...p)

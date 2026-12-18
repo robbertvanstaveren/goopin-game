@@ -1,17 +1,19 @@
 import type { Point } from './state'
-type Wall = { left: number; right: number; near: number; far: number; top: number }
+type Wall = { left: number; right: number; near: number; far: number; top: number; enabled: boolean }
 export class Terrain {
   walls: Wall[] = []
   solid = (x: number, z: number, w: number, d: number, h: number) => {
-    this.walls.push({ left: x - w / 2, right: x + w / 2, near: z - d / 2, far: z + d / 2, top: h })
+    const wall = { left: x - w / 2, right: x + w / 2, near: z - d / 2, far: z + d / 2, top: h, enabled: true }
+    this.walls.push(wall)
+    return wall
   }
   clear(x: number, z: number, r = 0.3, y = 0) {
     return !this.walls.some(
-      (b) => y < b.top && x > b.left - r && x < b.right + r && z > b.near - r && z < b.far + r,
+      (b) => b.enabled && y < b.top && x > b.left - r && x < b.right + r && z > b.near - r && z < b.far + r,
     )
   }
   canStand(x: number, z: number) {
-    return x >= -16 && x <= 8.65 && z >= -6 && z <= 34 && this.clear(x, z)
+    return x >= -61 && x <= 8.65 && z >= -6 && z <= 54 && this.clear(x, z)
   }
   move(p: Point, dx: number, dz: number) {
     if (this.canStand(p.x + dx, p.z)) p.x += dx

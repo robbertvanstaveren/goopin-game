@@ -1,3 +1,4 @@
+import { findIcons } from './findIcons'
 import type { Item } from './grid'
 
 // The item faces are drawn in bag coordinates so that they rotate as a unit.
@@ -142,4 +143,4 @@ const goose = picture(
   <path d="M46 110L52 114L57 111L59 120L53 125L49 122Z" fill="#9e6534"/>`,
 )
 
-export const artwork: Record<Item, string> = { tarp, cord, beans: beanCan, goose }
+export const artwork: Record<Item, string> = { tarp, cord, beans: beanCan, goose, ...findIcons }

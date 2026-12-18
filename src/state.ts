@@ -1,16 +1,30 @@
+import { items as catalog } from './inventory/grid'
+import { westSpots } from './environment/west'
+import { lockSpots } from './environment/towpath'
 import { openDB } from 'idb'
 import type { Item, Slot } from './bag'
 
 export type Point = { x: number; z: number }
-export const items: Item[] = ['beans', 'tarp', 'cord', 'goose']
-export const names: Record<Item, string> = {
-  beans: 'Tin of beans',
-  tarp: 'Orange tarp',
-  cord: 'Coil of cord',
-  goose: 'Porcelain goose',
-}
-export const area: Record<Item, number> = { beans: 1, tarp: 6, cord: 2, goose: 4 }
+export const items = Object.keys(catalog) as Item[]
+export const names = Object.fromEntries(items.map((id) => [id, catalog[id].title])) as Record<Item, string>
+export const area = Object.fromEntries(items.map((id) => [id, catalog[id].w * catalog[id].h])) as Record<
+  Item,
+  number
+>
+export const projects = {
+  workshop: { title: 'Painted workbench', needs: ['hammer', 'nails', 'planks', 'paint'] },
+  sleep: { title: 'Warm bedding', needs: ['blanket', 'pillow'] },
+  kitchen: { title: 'Camp kitchen', needs: ['kettle', 'stove'] },
+  light: { title: 'Lantern line', needs: ['lantern', 'wire'] },
+  music: { title: 'Working radio', needs: ['radio', 'battery'] },
+  pantry: { title: 'Breakfast basket', needs: ['jam', 'apples'] },
+  souvenirs: { title: 'Keepsake shelf', needs: ['teddy', 'compass'] },
+} satisfies Record<string, { title: string; needs: Item[] }>
+export type Project = keyof typeof projects
+export const projectIds = Object.keys(projects) as Project[]
 export const origins = {
+  ...westSpots,
+  ...lockSpots,
   beans: { x: -1.1, y: 0.04, z: 7 },
   tarp: { x: -2.4, y: 0.32, z: 12.91 },
   cord: { x: -0.86, y: 0.91, z: 23.8 },
@@ -30,6 +44,7 @@ export type Game = {
   display: boolean
   marked: boolean
   stash: Item[]
+  built: Project[]
   dropped: Partial<Record<Item, Point>>
   activeHome: 'willow'
 }
@@ -47,10 +62,26 @@ export function fresh(): Game {
     dropped: {},
     activeHome: 'willow',
     stash: [],
+    built: [],
   }
 }
 export const has = (g: Game, id: Item) => g.slots.some((s) => s.id === id)
+export function installed(g: Game, id: Item) {
+  return g.built.some((key) => (projects[key].needs as Item[]).includes(id))
+}
+export function readyToBuild(g: Game, key: Project) {
+  return !g.built.includes(key) && projects[key].needs.every((id) => owned(g, id))
+}
+export function build(g: Game, key: Project) {
+  if (!readyToBuild(g, key)) return false
+  const used: Item[] = projects[key].needs
+  g.slots = g.slots.filter((slot) => !used.includes(slot.id))
+  g.stash = g.stash.filter((id) => !used.includes(id))
+  g.built.push(key)
+  return true
+}
 export function position(g: Game, id: Item) {
+  if (installed(g, id)) return null
   if (owned(g, id) || (g.roof && (id === 'tarp' || id === 'cord'))) return null
   if (g.display && id === 'goose') return porch
   const p = g.dropped[id]
@@ -109,7 +140,10 @@ export async function persistence(onFailure: (reason: string) => void) {
     const saved = await db.get('world', 'current')
     let revision: number = saved?.revision ?? 0
     if (saved && saved.data?.version !== 1) throw Error('Unsupported save')
-    if (saved) saved.data.stash ??= []
+    if (saved) {
+      saved.data.stash ??= []
+      saved.data.built ??= []
+    }
     let queue = Promise.resolve()
     let blocked = false
     return {

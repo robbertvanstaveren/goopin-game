@@ -10,11 +10,12 @@ export function toggleSound() {
   if (enabled) enableSound()
   return enabled
 }
-export function cue(type: 'found' | 'home' | 'full' | 'roof' | 'goose' | 'bag') {
+export function cue(type: 'found' | 'home' | 'full' | 'roof' | 'goose' | 'bag' | 'radio') {
   if (!ctx || !enabled) return
   const notes = {
     found: [550, 825],
     home: [392, 494, 587],
+    radio: [392, 494, 587, 740, 659, 0, 494, 440, 392],
     full: [240, 190],
     roof: [330, 392, 494, 659],
     goose: [523, 784, 1046],
@@ -22,7 +23,8 @@ export function cue(type: 'found' | 'home' | 'full' | 'roof' | 'goose' | 'bag') 
   }[type]
   const ac = ctx
   notes.forEach((f, i) => {
-    const t = ac.currentTime + i * 0.088
+    if (!f) return
+    const t = ac.currentTime + i * (type === 'radio' ? 0.17 : 0.088)
     const o = ac.createOscillator(),
       gain = ac.createGain()
     o.type = 'triangle'

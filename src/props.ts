@@ -1,3 +1,4 @@
+import { camp } from './camp'
 import type { Scene } from '@babylonjs/core/scene'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector'
 import { Color3 } from '@babylonjs/core/Maths/math.color'
@@ -10,7 +11,7 @@ import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder'
 import { CreateRibbon } from '@babylonjs/core/Meshes/Builders/ribbonBuilder'
 import { CreateTube } from '@babylonjs/core/Meshes/Builders/tubeBuilder'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
-import { bed, items, position, origins, porch, type Game } from './state'
+import { bed, position, origins, porch, type Game } from './state'
 import type { Terrain } from './motion'
 
 export function props(s: Scene, terrain: Terrain) {
@@ -550,13 +551,15 @@ export function props(s: Scene, terrain: Terrain) {
     ])
   ring('484840', lampX, 0.381, lampZ, 0.207, 0.01).rotation.x = PI * 0.5
   const roof = merge('roof', bed.x, 0, bed.z)
+  const updateCamp = camp(s, terrain)
   const map = { beans, tarp, cord, goose }
   return (g: Game) => {
     roof.setEnabled(g.roof)
     cardboard.setEnabled(!g.roof)
     headrest.position.y = g.roof ? 0.247 : 0
     pack.setEnabled(!g.packed)
-    for (const id of items) {
+    updateCamp(g)
+    for (const id of ['beans', 'tarp', 'cord', 'goose'] as const) {
       const p = position(g, id),
         m = map[id]
       m.setEnabled(!!p && !(id === 'tarp' && g.dropped.tarp))

@@ -4,6 +4,7 @@ import '@fontsource/barlow/latin-700.css'
 import '@fontsource/barlow-condensed/latin-600.css'
 import '@fontsource/barlow-condensed/latin-700.css'
 import './game.css'
+import { atlas, homeSpot, region, remaining, type Place } from './atlas'
 import { renderer } from './render'
 import { mouseLook } from './look'
 import { createBag, pack, type Item } from './bag'
@@ -14,6 +15,9 @@ import {
   fresh,
   owned,
   improve,
+  projectIds,
+  projects,
+  readyToBuild,
   items,
   names,
   origins,
@@ -48,7 +52,7 @@ function toast(message: string) {
   timer = window.setTimeout(() => show('toast', false), 2700)
 }
 type Target = Item | 'pack' | 'roof' | 'display'
-type Mode = 'play' | 'bag' | 'paused' | 'stash'
+type Mode = 'play' | 'bag' | 'paused' | 'stash' | 'map'
 async function start() {
   const { game: g, save } = await persistence((msg) => {
     label('warning', msg)
@@ -60,7 +64,7 @@ async function start() {
   const distance = (p: Point) => Math.hypot(p.x - g.player.x, p.z - g.player.z)
   let mode: Mode = 'play',
     guide = true,
-    tracking = false,
+    tracking: Place | null = null,
     metrics = false
   let facing = g.yaw,
     resetConfirm = false,
@@ -79,6 +83,17 @@ async function start() {
   }
   function commit() {
     refresh(g)
+    // A project can be built while standing on its footprint. Keep both
+    // the player and any loose finds clear of the new furniture.
+    if (mode === 'stash') {
+      if (!terrain.canStand(g.player.x, g.player.z)) g.player = { x: 0.4, z: 1.55 }
+      for (const id of items) {
+        const p = g.dropped[id]
+        if (p && Math.hypot(p.x - porch.x, p.z - porch.z) < 5 && !terrain.canStand(p.x, p.z)) {
+          g.dropped[id] = nearbyDrop()
+        }
+      }
+    }
     save(g)
     label('capacity', capacity() + ' / ' + size() ** 2)
     inspect()
@@ -123,6 +138,15 @@ async function start() {
     },
     () => switchMode('play'),
   )
+  const chart = atlas(
+    g,
+    (place) => {
+      tracking = place
+      switchMode('play')
+      if (place) toast('Tracking · ' + place.title)
+    },
+    () => switchMode('play'),
+  )
   const atCrate = () => distance(porch) < 2.8
   const mouse = mouseLook(canvas, g, () => switchMode('paused'))
   function begin(capture = false, event?: MouseEvent) {
@@ -139,7 +163,9 @@ async function start() {
     resetConfirm = false
     label('reset', 'New game')
     show('pause', mode === 'paused')
-    show('hud', mode !== 'paused')
+    show('hud', mode !== 'paused' && mode !== 'map')
+    if (mode === 'map') chart.show(tracking)
+    else if (was === 'map') chart.hide()
     show('tools', mode === 'play')
     show('reticle', mode === 'play')
     show('note', mode === 'play')
@@ -205,7 +231,7 @@ async function start() {
         toast('Looks like he owns the place.')
       }
     } else if (id === 'pack') {
-      g.slots = g.slots.map(({ id }) => pack([], id, 4)!)
+      // The old layout already fits inside the larger bag. Keep every rotation and position.
       g.packed = true
       cue('roof')
       toast('School bag equipped  ·  16 slots')
@@ -232,7 +258,12 @@ async function start() {
   function hint() {
     const p = g.player
     const indoor = Math.abs(p.x) < 3.5 && p.z >= 17 && p.z <= 27
-    label('zone', home ? 'The Willow' : indoor ? 'Glasshouse' : p.x > 5 ? 'Canal bank' : 'The Allotments')
+    const areaName = region(p)
+    label(
+      'zone',
+      areaName?.title ??
+        (home ? 'The Willow' : indoor ? 'Glasshouse' : p.x > 5 ? 'Canal bank' : 'The Allotments'),
+    )
     let topic = 'First shelter',
       tip = 'Look for the orange tarp on the fence.'
     if (g.display && g.roof) {
@@ -249,16 +280,35 @@ async function start() {
     } else if (owned(g, 'tarp'))
       tip = g.dropped.cord ? 'Pick up the cord you left behind.' : 'Find cord on the greenhouse bench.'
     else if (g.dropped.tarp) tip = 'Retrieve the tarp you left behind.'
+    const ready = projectIds.find((key) => readyToBuild(g, key))
+    if (areaName) {
+      const left = remaining(areaName, g)
+      topic = left ? left + ' ' + (left === 1 ? 'find' : 'finds') + ' left' : 'Picked clean'
+      tip = left ? 'Look for a gold glint · E to pick up' : 'M for the map · H to find home'
+    } else if (ready && home) {
+      topic = 'Ready to build'
+      tip = projects[ready].title + ' · C at the crate'
+    } else if (g.display && g.roof && g.packed) {
+      topic = 'Camp projects · ' + g.built.length + ' / ' + projectIds.length
+      tip =
+        g.built.length === projectIds.length
+          ? 'A little home of your own.'
+          : 'M to explore · C to build at home'
+    } else if (home && g.slots.some((s) => !['beans', 'cord', 'tarp', 'goose'].includes(s.id))) {
+      topic = 'Back at the willow'
+      tip = 'C at the crate · Store finds and build'
+    }
     label('noteTitle', topic)
     label('tip', tip)
-    const goal = tracking ? bed : g.marked ? position(g, 'goose') : null
+    if (tracking && distance(tracking) < 2.9) tracking = null
+    const goal = tracking ?? (g.marked ? position(g, 'goose') : null)
     show('marker', !!goal && distance(goal) > 2.5)
     if (goal) {
       const angle = Math.atan2(goal.x - p.x, goal.z - p.z) - g.yaw
       const arrow = '↑↗→↘↓↙←↖'[((Math.round((angle * 4) / Math.PI) % 8) + 8) % 8]
       label(
         'marker',
-        arrow + '  ' + (tracking ? 'Willow' : 'Goose') + '  ·  ' + Math.round(distance(goal)) + ' m',
+        arrow + '  ' + (tracking?.title ?? 'Goose') + '  ·  ' + Math.round(distance(goal)) + ' m',
       )
     }
     target = choose()
@@ -290,6 +340,7 @@ async function start() {
   canvas.onpointerdown = (event) => {
     if (event.button === 0) begin(true, event)
   }
+  el('mapButton').onclick = () => switchMode('map')
   el('bagButton').onclick = () => switchMode('bag')
   el('pauseButton').onclick = () => switchMode('paused')
   el('guide').onclick = (event) => begin(true, event)
@@ -303,7 +354,7 @@ async function start() {
     }
     Object.assign(g, fresh())
     facing = 0
-    tracking = false
+    tracking = null
     home = true
     commit()
     switchMode('play')
@@ -312,6 +363,11 @@ async function start() {
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return
     const k = e.code
+    if (k === 'KeyM' && (mode === 'play' || mode === 'map')) {
+      e.preventDefault()
+      if (!e.repeat) switchMode(mode === 'map' ? 'play' : 'map')
+      return
+    }
     if (k === 'KeyC' && mode === 'stash' && !e.repeat) {
       switchMode('play')
       return
@@ -350,7 +406,7 @@ async function start() {
     if (k === 'KeyE') act()
     if (k === 'KeyC' && atCrate()) switchMode('stash')
     if (k === 'KeyH') {
-      tracking = !tracking
+      tracking = tracking === homeSpot ? null : homeSpot
       toast(tracking ? 'Tracking the willow' : 'Home marker off')
     }
     if (k === 'KeyF') mark()
@@ -378,10 +434,13 @@ async function start() {
     ready = false
   html(
     'guide',
-    '<strong>Click to look around</strong><span>WASD &nbsp; Move</span><span>E &nbsp; Goop</span><span>Esc &nbsp; Menu</span>',
+    '<strong>Click to look around</strong><span>WASD &nbsp; Move</span><span>E &nbsp; Goop</span><span>M &nbsp; Map</span><span>Esc &nbsp; Menu</span>',
   )
   label('capacity', capacity() + ' / ' + size() ** 2)
-  if (!terrain.canStand(g.player.x, g.player.z)) g.player = { x: 0, z: 0 }
+  if (!terrain.canStand(g.player.x, g.player.z)) {
+    g.player = { x: 0, z: 0 }
+    home = true
+  }
   scene.executeWhenReady(() => {
     ready = true
     show('cover', false)
@@ -412,8 +471,8 @@ async function start() {
         checkpoint += dt
         const near = distance(bed) < 5
         if (near && !home) {
-          cue('home')
-          tracking = false
+          cue(g.built.includes('music') ? 'radio' : 'home')
+          if (tracking === homeSpot) tracking = null
           toast('Home  ·  The Willow')
         }
         home = near

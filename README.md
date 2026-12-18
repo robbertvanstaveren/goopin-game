@@ -1,6 +1,6 @@
 # GOOPIN’ · The Outskirts
 
-A desktop-browser prototype of the walk from the willow to the greenhouse. The survivor is a rigged Blender model. Babylon.js builds the surrounding world. The reference paintings live in `concept-art`.
+A desktop-browser scavenging game set on the west bank of a canal. Explore the neighbourhood, pack the things you find and turn a patch under a willow into a home. The survivor is a rigged Blender model. Babylon.js builds the surrounding world. The reference paintings live in `concept-art`.
 
 ## Start locally
 
@@ -16,14 +16,19 @@ Click the scene once, then move the mouse freely. In browsers without pointer ca
 | Remember the goose | F near the goose |
 | Open or close your bag | Tab |
 | Pack | Select an item and click a destination, or drag. Use R to rotate and X to drop a selected item. Right-click cancels a preview. Arrows and Enter also work. |
-| Open or close the crate | C beside it |
+| Store supplies and build projects | C beside the crate, then Storage or Projects |
+| Open the map and track a place | M, then select a destination |
 | Track home | H |
 | Performance overlay | P |
 | Pause, toggle sound or restart | Esc or the pause button. New game asks twice. |
 
 **First outing.** Look for the orange sheet on the fence. Search the potting bench for the cord and decide what to leave behind. Bring both roof materials to the sleeping spot and press E. Keep an eye out for a bigger bag on the canal side of the greenhouse. A chipped porcelain goose looks good on the crate.
 
-One IndexedDB save lives in the current browser profile and origin. Closing the game keeps the save. Clearing site data removes it. Use a single tab for play. A second tab with an older save will show a reload warning if it tries to overwrite newer progress.
+**Beyond the greenhouse.** Turn left at the fork on the way to the greenhouse for the Old Market. Keep heading west to the Bus Depot. The Workshop and Orchard are to the north. Follow the canal past the greenhouse to find the Lock Cottage. The map shows how many untouched finds remain at each stop and marks dropped items separately. Look for gold glints on the new finds.
+
+**A project to try.** Find the radio and battery at the Bus Depot. Track the willow with H. At the crate press C and choose Projects to fix the radio. Listen when you next come home. You can combine supplies from the crate and bag, so larger projects can take several trips. Building permanently installs the supplies at camp.
+
+One IndexedDB save lives in the current browser profile and origin. Existing saves gain the new routes and projects automatically. Closing the game keeps the save. Clearing site data removes it. Use a single tab for play. A second tab with an older save will show a reload warning if it tries to overwrite newer progress.
 
 ## Character
 
@@ -55,8 +60,8 @@ Only if you need to regenerate v1, run the following command at the project root
 
 ## Development
 
-- `npm test` checks the inventory, movement and home rules plus the character rig and asset format with Vitest.
+- `npm test` checks the inventory, movement, pickup reachability, camp projects, character rig and asset format with Vitest.
 - `npm run build` checks TypeScript and generates a static build in `dist/`.
 - `npm run preview` serves the production build at [the preview address](http://127.0.0.1:4173/). The different port has a separate save.
 
-[Game design](GAME_DESIGN.md) and [technical design](TECHNICAL_DESIGN.md) describe the broader plan. This build covers the short route, four finds, two bags, a crate, one roof and one display spot. The village across the canal is scenery. Food consumption, survival pressure, additional days, the tent, moving into the shack and free decoration are future work. The current interface uses native HTML and CSS. No additional modeling plugins or cloud services are needed.
+[Game design](GAME_DESIGN.md) and [technical design](TECHNICAL_DESIGN.md) describe the broader plan. This build has 20 unique finds, two bags, a crate, a roof, a display spot for the goose and seven camp projects. Finds stay collected and do not respawn. The village across the canal is scenery. Food consumption, survival pressure, additional days, the tent, moving into the cottage and free decoration are future work. The current interface uses native HTML and CSS. No additional modeling plugins or cloud services are needed.

@@ -41,6 +41,8 @@ export async function createSurvivor(scene: Scene) {
   const pack = meshes.find((m) => m.name === 'Satchel')!
   const carrier = meshes.find((m) => m.name === 'Tomatoes')!
   const grip = meshes.find((m) => m.name === '03 • Hands.R')?.morphTargetManager?.getTargetByName('Grip')
+  const blink = meshes.find((m) => m.name === '06 • Freckles')?.morphTargetManager?.getTargetByName('Blink')
+  let nextBlink = 3.19
   const limbs = [-1, 1].map((s) => {
     const side = s < 0 ? '.L' : '.R'
     return {
@@ -76,6 +78,16 @@ export async function createSurvivor(scene: Scene) {
     running += (min(1, max(0, (speed - 3.2) / 2.1)) - running) * blend
     const frequency = 1.27 + 0.54 * gait + 0.43 * running
     t += dt
+    if (blink) {
+      // Short closing phase followed by a slower opening. Freezing the
+      // turntable also holds the facial pose.
+      const since = t - nextBlink
+      if (since >= 0) {
+        const lid = max(0, min(since / 0.069, (0.193 - since) / 0.124))
+        blink.influence = lid * lid * (3 - 2 * lid)
+        if (since > 0.193) nextBlink = t + 3.57 + 1.24 * sin(t * 2.8)
+      }
+    }
     phase = (phase + dt * frequency) % 1
     const cycle = phase * tau
     const breath = sin(t * 2.15) * (1 - gait)

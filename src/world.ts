@@ -1,4 +1,4 @@
-import { brambles } from './environment/bramble'
+import { brambles, type CaneBatch } from './environment/bramble'
 import { west } from './environment/west'
 import { towpath } from './environment/towpath'
 import { Glass } from './environment/glass'
@@ -11,6 +11,7 @@ import {
   up,
   mix,
   shade,
+  unit,
   randomStream,
   offset,
 } from './environment/geometry'
@@ -187,7 +188,7 @@ function shrub(m: Batch, leaves: Leaves, center: Vec, r: number, rand: () => num
   }
 }
 
-function willow(m: Batch, leaves: Leaves, solid: Obstacle) {
+function willow(m: Batch, leaves: Leaves, solid: Obstacle, blades: CaneBatch) {
   const rand = randomStream(7652),
     wood = 0x77583b
   solid(4.8, 2.8, 1.25, 1.23, 4.35)
@@ -229,7 +230,18 @@ function willow(m: Batch, leaves: Leaves, solid: Obstacle) {
   const elbow: Vec = [4.15, 2.41, 2.89]
   const arch: Vec = [1.81, 3.38, 4.01]
   limb(m, elbow, [3.19, 3.07, 3.58], [2.46, 3.01, 3.44], arch, 0.46, 0.246, wood, 14, 24)
-  limb(m, arch, [1.09, 3.93, 4.72], [-0.35, 3.36, 5.48], [-2.65, 4.16, 4.43], 0.25, 0.085, wood, 14, 15)
+  const bough = limb(
+    m,
+    arch,
+    [1.09, 3.93, 4.72],
+    [-0.35, 3.36, 5.48],
+    [-2.65, 4.16, 4.43],
+    0.25,
+    0.085,
+    wood,
+    14,
+    15,
+  )
   limb(m, arch, [1.25, 3.56, 4.85], [0.54, 3.05, 5.76], [-0.21, 3.66, 6.35], 0.16, 0.038, wood, 10, 9)
   // Knots with dark centres and twining ivy.
   for (const [x, y, z] of [
@@ -312,6 +324,68 @@ function willow(m: Batch, leaves: Leaves, solid: Obstacle) {
       }
     }
   }
+  // A low lateral bough catches the morning light west of the camp.
+  // Its open sprays break up the shadow at shoulder height.
+  const westBranch: Vec = [-2.62, 3.88, -3.49]
+  limb(m, [-5, 2.52, 1], [-4.3, 3.68, -0.46], [-3.91, 3.93, -2.61], westBranch, 0.122, 0.036, wood, 9, 9)
+  const spray = randomStream(111)
+  for (let i = 0; i < 5; i++) {
+    const end = offset(westBranch, spray() * 0.95 - 0.4, spray() * 0.28 - 0.08, spray() * 1.08 - 0.52)
+    m.rod(westBranch, end, 0.027, 0.009, wood, 5)
+    leaves.plant(
+      0,
+      offset(end, 0, -0.63, 0),
+      end,
+      2.1 + spray() * 0.33,
+      0.59,
+      mix(0x66833c, 0x899f38, spray()),
+    )
+    fronds(leaves, end, 0.79 + spray() * 0.75, spray() * tau, 0x7d9835)
+  }
+  // Pendulous switches with individually curled blades at the edge of
+  // the route. Attach the tips well above head height.
+  const twigs = randomStream(557)
+  for (let i = 0; i < 16; i++) {
+    const t = i / 15
+    const base = bough(1 - 0.39 * t)
+    const len = 1.26 + twigs() * 0.52 - 0.52 * t
+    const swing = twigs() * 0.47 - 0.23
+    const at = (u: number): Vec =>
+      offset(
+        base,
+        swing * u + 0.13 * (Math.sin(u * 3.2 + i) - Math.sin(i)),
+        -u * len,
+        0.32 * (Math.sin(i + u * 1.6) - Math.sin(i)),
+      )
+    for (let j = 1; j <= 16; j++) {
+      const origin = at(j / 16)
+      m.rod(at((j - 1) / 16), origin, 0.009, 0.005, 0x775436, 4)
+      const yaw = twigs() * tau
+      const bladeLength = 0.16 + twigs() * 0.19
+      const color = mix(0x46601c, 0xa7ac43, twigs())
+      let left = origin,
+        right = origin
+      for (let k = 1; k <= 4; k++) {
+        const f = k * 0.25
+        const reach = bladeLength * (0.68 * f - 0.28 * f * f)
+        const center = offset(origin, Math.cos(yaw) * reach, -f * bladeLength, Math.sin(yaw) * reach)
+        const w = 0.033 * Math.sin(f * Math.PI) ** 0.72
+        const p = offset(center, -w * Math.sin(yaw), w * 0.25, w * Math.cos(yaw))
+        const q = offset(center, w * Math.sin(yaw), -w * 0.25, -w * Math.cos(yaw))
+        const normal = unit([Math.cos(yaw) * f, 0.68 - f * 0.16, Math.sin(yaw) * f])
+        const root = shade(color, 0.72 + 0.091 * k),
+          tip = shade(color, 0.84 + 0.094 * k)
+        blades.join(
+          blades.vertex(left, normal, root, f - 0.25, -1),
+          blades.vertex(right, normal, root, f - 0.25, 1),
+          blades.vertex(q, normal, tip, f, 1),
+          blades.vertex(p, normal, tip, f, -1),
+        )
+        left = p
+        right = q
+      }
+    }
+  }
   // Shorter curtains hang directly above the player's route.
   for (let i = 0; i < 20; i++) {
     const x = rand() * 4 - 2.27
@@ -366,7 +440,17 @@ function woodland(m: Batch, far: Batch, leaves: Leaves, solid: Obstacle) {
         5,
       )
       const color = mix(0x334f3c, 0x798c3a, rand())
-      batch.clump(p, h * 0.12, h * 0.09, h * 0.12, shade(color, 0.74), 6)
+      // A dark core of crossed leaf sprays lets pinholes of sky through.
+      for (const turn of [a, a + 1.57]) {
+        leaves.plant(
+          1,
+          offset(p, 0, -h * 0.147, 0),
+          offset(p, 0, h * 0.128, 0),
+          turn,
+          h * 0.34,
+          shade(color, 0.74),
+        )
+      }
       const count = near ? 13 : 5
       for (let k = 0; k < count; k++) {
         const q = offset(p, (rand() - 0.5) * h * 0.34, (rand() - 0.5) * h * 0.23, (rand() - 0.5) * h * 0.29)
@@ -505,10 +589,10 @@ export function buildWorld(scene: Scene, solid: Obstacle) {
   glass.finishGlass(scene)
   woodland(m, far, leaves, solid)
   m.finish(scene, 'woodland')
-  brambles(m)
-  m.finish(scene, 'brambles')
+  const blades = brambles()
   const canopy = new Leaves()
-  willow(m, canopy, solid)
+  willow(m, canopy, solid, blades)
+  blades.finish(scene, 'brambles')
   const foliage = leaves.finishLeaves(scene)
   const crown = canopy.mesh(scene, 'canopy')
   crown.material?.dispose()

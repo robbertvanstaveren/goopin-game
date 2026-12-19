@@ -26,9 +26,9 @@ import type { Game } from './state'
 function sky(scene: Scene) {
   scene.clearColor = new Color4(0.7, 0.82, 0.87, 1)
   scene.fogMode = Scene.FOGMODE_LINEAR
-  scene.fogStart = 10
+  scene.fogStart = 8
   scene.fogEnd = 99
-  scene.fogColor = new Color3(0.74, 0.81, 0.84)
+  scene.fogColor = new Color3(0.74, 0.81, 0.88)
   const dome = CreateSphere('sky', { diameter: 220, segments: 24, sideOrientation: 1 }, scene)
   const m = new StandardMaterial('clouds', scene)
   const skyTexture = new Texture(panorama, scene)
@@ -62,15 +62,15 @@ export async function renderer(canvas: HTMLCanvasElement, g: Game) {
   camera.fov = 0.772
   camera.inputs.clear()
   const hemi = new HemisphericLight('Cloud light', new Vector3(0.1, 1, 0.1), scene)
-  hemi.intensity = 0.69
-  hemi.diffuse = new Color3(0.96, 0.985, 1)
-  hemi.groundColor = new Color3(0.69, 0.635, 0.56)
-  const sun = new DirectionalLight('Morning', new Vector3(1.05, -0.84, 0.5).normalize(), scene)
-  sun.intensity = 2.75
-  sun.diffuse = new Color3(1, 0.842, 0.564)
+  hemi.intensity = 0.685
+  hemi.diffuse = new Color3(0.83, 0.92, 1)
+  hemi.groundColor = new Color3(0.61, 0.57, 0.49)
+  const sun = new DirectionalLight('Morning', new Vector3(1.05, -0.86, 1.44).normalize(), scene)
+  sun.intensity = 5.42
+  sun.diffuse = new Color3(1, 0.795, 0.488)
   sun.shadowMinZ = 2
   sun.shadowMaxZ = 75
-  sun.shadowFrustumSize = 40
+  sun.shadowFrustumSize = 32
   // Follow the player in light space, one shadow texel at a time to keep edges stable.
   const resolution = 2048
   const texel = sun.shadowFrustumSize / resolution
@@ -79,9 +79,9 @@ export async function renderer(canvas: HTMLCanvasElement, g: Game) {
   const snap = (v: number) => Math.round(v / texel) * texel - v
   const shadows = new ShadowGenerator(resolution, sun)
   shadows.usePercentageCloserFiltering = true
-  shadows.filteringQuality = ShadowGenerator.QUALITY_HIGH
+  shadows.filteringQuality = ShadowGenerator.QUALITY_MEDIUM
   shadows.bias = 0.00015
-  shadows.normalBias = 0.018
+  shadows.normalBias = 0.01
   shadows.darkness = 0
   const terrain = new Terrain()
   buildWorld(scene, terrain.solid)
@@ -98,18 +98,18 @@ export async function renderer(canvas: HTMLCanvasElement, g: Game) {
   // Soft skylight skimming across the folds when the willow blocks the sun.
   const bounce = new DirectionalLight('Canal reflection', new Vector3(1, -0.35, 0.38).normalize(), scene)
   bounce.diffuse = new Color3(1, 0.88, 0.75)
-  bounce.intensity = 0.69
+  bounce.intensity = 0.58
   bounce.includedOnlyMeshes = hero.root.getChildMeshes()
   const rim = new DirectionalLight('Sun through the willow', new Vector3(1, -0.17, -0.68).normalize(), scene)
   rim.diffuse = new Color3(1, 0.75, 0.49)
-  rim.intensity = 4.65
+  rim.intensity = 3.89
   rim.includedOnlyMeshes = hero.root.getChildMeshes()
   for (const m of scene.meshes.slice(boundary)) {
     m.receiveShadows = true
     shadows.addShadowCaster(m, false)
   }
-  scene.imageProcessingConfiguration.contrast = 1.19
-  scene.imageProcessingConfiguration.exposure = 1.21
+  scene.imageProcessingConfiguration.contrast = 1.22
+  scene.imageProcessingConfiguration.exposure = 1.29
   sky(scene)
   rainwater(scene)
   if (SSAO2RenderingPipeline.IsSupported) {
@@ -138,11 +138,11 @@ export async function renderer(canvas: HTMLCanvasElement, g: Game) {
     hero.update(dt, speed, g.packed)
     const sin = Math.sin(g.yaw),
       cos = Math.cos(g.yaw)
-    const back = 2.96 * Math.cos(g.pitch)
-    const shoulder = Math.min(0.86, engine.getAspectRatio(camera) * 0.49)
+    const back = 2.72 * Math.cos(g.pitch)
+    const shoulder = Math.min(0.78, engine.getAspectRatio(camera) * 0.45)
     const end = { x: p.x - back * sin + cos * shoulder, z: p.z - back * cos - sin * shoulder }
-    const h = 0.995,
-      up = Math.max(0.24, h + 2.96 * Math.sin(g.pitch))
+    const h = 0.944,
+      up = Math.max(0.24, h + 2.72 * Math.sin(g.pitch))
     const allowed = terrain.fraction(p, h, end, up, 0.12)
     arm = Math.min(allowed, arm + dt * 2.7)
     camera.position.set(p.x + (end.x - p.x) * arm, h + (up - h) * arm, p.z + (end.z - p.z) * arm)

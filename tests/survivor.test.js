@@ -40,6 +40,21 @@ test('the game can pose each joint and change bags independently', () => {
   }
 })
 
+test('the face starts with open eyes and shares textured skin with both hands', () => {
+  const mesh = (name) => gltf.meshes.find((m) => m.name === name)
+  const head = mesh('06 • Freckles')
+  const index = head.extras.targetNames.indexOf('Blink')
+  expect(index).toBeGreaterThanOrEqual(0)
+  expect(head.weights[index]).toBe(0)
+  expect(head.primitives[0].targets[index].POSITION).toBeDefined()
+  const skin = head.primitives[0].material
+  for (const side of ['L', 'R']) expect(mesh('03 • Hands.' + side).primitives[0].material).toBe(skin)
+  const material = gltf.materials[skin]
+  for (const texture of [material.normalTexture, material.pbrMetallicRoughness.baseColorTexture]) {
+    expect(gltf.images[gltf.textures[texture.index].source].bufferView).toBeDefined()
+  }
+})
+
 test('the carrier hand has the grip pose used when switching bags', () => {
   const hand = gltf.meshes.find((m) => m.name === '03 • Hands.R')
   const index = hand.extras.targetNames.indexOf('Grip')
@@ -63,7 +78,11 @@ test('the head and curls are skinned to the neck and the hair has an embedded fi
       expect(file.readUIntLE(offset + i * (view.byteStride ?? 4 * bytes), bytes)).toBe(neck)
     }
     if (name.includes('curls')) {
-      const texture = gltf.materials[prim.material].pbrMetallicRoughness.baseColorTexture
+      const material = gltf.materials[prim.material]
+      expect(material.alphaMode).toBe('MASK')
+      expect(material.alphaCutoff).toBeGreaterThan(0)
+      const texture = material.pbrMetallicRoughness.baseColorTexture
+      expect(gltf.images[gltf.textures[texture.index].source].mimeType).toBe('image/png')
       expect(gltf.images[gltf.textures[texture.index].source].bufferView).toBeDefined()
     }
   }

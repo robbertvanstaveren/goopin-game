@@ -77,6 +77,46 @@ class Cotton extends SurfacePlugin {
   }
 }
 
+// StandardMaterial clips the diffuse term at white. Reuse the directional
+// energy above that threshold to light thin tissue from the other side.
+// Shadowed pixels only receive the cooler sky contribution.
+const transmission = `
+  float lightThroughLeaf = smoothstep(.71, 2.64, diffuseBase.r);
+  float tissue = smoothstep(.0,.054,vColor.g-vColor.r+.025);
+  float glow = lightThroughLeaf * tissue;
+  color.rgb *= mix(vec3(.91,.97,.99),vec3(1.31,1.14,.86),glow);
+  color.rgb += vec3(.103,.078,.023)*glow*clamp(baseColor.g*2.,.0,1.);`
+
+class Breeze extends SurfacePlugin {
+  constructor(mat: StandardMaterial) {
+    super(mat, 'Breeze', 217, {}, true, true)
+  }
+  override getUniforms() {
+    return { ubo: [{ name: 'leafSeconds', size: 1, type: 'float' }], vertex: 'uniform float leafSeconds;' }
+  }
+  override bindForSubMesh(buf: UniformBuffer) {
+    buf.updateFloat('leafSeconds', performance.now() * 0.001)
+  }
+  override getCustomCode(stage: string): Record<string, string> | null {
+    if (stage === 'vertex')
+      return {
+        CUSTOM_VERTEX_UPDATE_POSITION: `
+      #ifdef UV1
+      // The four atlas tiles run in opposite directions on hanging twigs
+      // and growing shoots. Pin their attachment ends in the same gust.
+      float hanging = (1.-step(.5,uv.x))*(1.-step(.5,uv.y));
+      float tip = mix(fract(uv.y*2.),1.-uv.y*2.,hanging);
+      float breeze = sin(leafSeconds*1.35+position.x*1.4+position.z*.46)
+                    +.34*sin(leafSeconds*2.7+position.z*2.1-position.y);
+      float drift = breeze*tip*tip*mix(.009,.051,hanging)*smoothstep(.0,.35,position.y);
+      positionUpdated.xz += vec2(drift,.46*drift);
+      #endif`,
+      }
+    if (stage === 'fragment') return { CUSTOM_FRAGMENT_BEFORE_FOG: transmission }
+    return null
+  }
+}
+
 // The berry canes are real geometry. Preserve the berries' vertex paint
 // and use the grass scan for fine-scale colour variation in the leaf tissue.
 class Thicket extends SurfacePlugin {
@@ -87,10 +127,24 @@ class Thicket extends SurfacePlugin {
     if (stage !== 'fragment') return null
     return {
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
-      float leaf = smoothstep(.01,.08,vColor.g-vColor.r);
-      vec3 grain = baseColor.rgb/max(vColor.rgb,vec3(.001));
-      float fleck = clamp(dot(grain,vec3(.69,1.78,.53)),.82,1.22);
-      baseColor.rgb = vColor.rgb*mix(vec3(1.),vec3(.97,.94,.96)*fleck,leaf);`,
+      #ifdef DIFFUSE
+      vec2 local = vDiffuseUV;
+      vec2 bed = vPositionW.xz + vPositionW.y*vec2(.41,.8);
+      float grain = texture2D(diffuseSampler,bed*.94).g;
+      float fleck = clamp(.54+grain*1.35,.67,1.29);
+      float side = abs(local.y);
+      float axis = local.x-.19*side+.04*side*side;
+      float rib = abs(fract(7.5*axis+.27*local.y)-.5);
+      float width = fwidth(axis)*7.5;
+      float pin = (1.-smoothstep(.0,.049+width,rib))*(1.-smoothstep(.03,.46,width));
+      float spine = 1.-smoothstep(.0,.043+fwidth(local.y),side);
+      float vein = max(pin*.41,spine)*(1.-local.x*.6);
+      float edge = smoothstep(.89,.99,side);
+      vec3 pigment=vColor.rgb*vec3(.69,.84,1.07)*fleck*(1.-.17*side);
+      pigment+=vec3(.23,.193,.067)*vein + vec3(.07,.059,.014)*edge;
+      baseColor.rgb=mix(vColor.rgb,pigment,step(0.,local.x));
+      #endif`,
+      CUSTOM_FRAGMENT_BEFORE_FOG: transmission,
     }
   }
 }
@@ -116,6 +170,9 @@ class Willow extends SurfacePlugin {
       growth+=dot(top,vec3(.43,.92,.16))+normalW.y*.53;
       baseColor.rgb=roughBark*mix(vec3(1.),vec3(.77,1.36,.41),smoothstep(.97,1.46,growth));
     #endif`,
+      CUSTOM_FRAGMENT_BEFORE_FOG: `
+      float sunlit = smoothstep(.71,2.4,diffuseBase.r);
+      color.rgb *= mix(vec3(.85,.91,.94),vec3(1.24,1.18,.88),sunlit);`,
     }
   }
 }
@@ -180,6 +237,8 @@ export function weather(scene: Scene) {
     material.specularPower = 24
     return material
   }
+  const foliage = scene.getMeshByName('world:canopy')?.material
+  if (foliage instanceof StandardMaterial) new Breeze(foliage)
   const mud = finish('brown_mud_02', 1.39, 0.53)
   new Roadside(mud, scene)
   const thicket = new StandardMaterial('Ground elder and brambles', scene)
@@ -234,10 +293,14 @@ export function weather(scene: Scene) {
     const metal = surface === rust || vehicle,
       shrub = surface === thicket,
       woven = surface === cloth
+    if (shrub) {
+      mesh.material = thicket
+      continue
+    }
     const normals = mesh.getVerticesData('normal')!
     const pos = mesh.getVerticesData('position')!
     const uv = new Float32Array((pos.length * 2) / 3)
-    const scale = shrub ? 0.79 : tree ? 1.46 : metal ? 2.05 : woven ? 0.47 : type === 'crate' ? 0.96 : 2.86
+    const scale = tree ? 1.46 : metal ? 2.05 : woven ? 0.47 : type === 'crate' ? 0.96 : 2.86
     for (let i = 0, j = 0; i < pos.length; i += 3, j += 2) {
       const x = pos[i],
         y = pos[i + 1],

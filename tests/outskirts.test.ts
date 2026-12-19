@@ -50,6 +50,12 @@ it('has a walkable path from the willow to an unobstructed pickup point for ever
   try {
     const t = new Terrain()
     buildWorld(scene, t.solid)
+    const bramble = scene.getMeshByName('world:brambles')!
+    const uv = bramble.getVerticesData('uv')!
+    expect(uv.length).toBe(bramble.getTotalVertices() * 2)
+    expect(uv.some((value, i) => i % 2 === 0 && value > 0)).toBe(true)
+    expect(uv.some((value, i) => i % 2 === 0 && value === -1)).toBe(true)
+    expect(scene.getMeshByName('world:canopy')!.material).toBe(scene.getMeshByName('world:leaves')!.material)
     const oldDrop = { x: 2.3, z: 13 }
     expect(t.canStand(oldDrop.x, oldDrop.z)).toBe(false)
     const open = t.nearestOpen(oldDrop)!

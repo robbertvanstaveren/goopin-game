@@ -60,37 +60,115 @@ function atlas(ctx: CanvasRenderingContext2D) {
     )
   }
   leaf(252, 149, 0.17, 102, 138, 238)
-  // Willow fronds start at the upper edge and curl down.
-  for (let i = 0; i < 3; i++) {
-    const start = 115 + i * 132
-    ctx.lineWidth = 3
+  // Willow: narrow pointed leaves hanging from thin branching twigs, with gaps.
+  const lance = (x: number, y: number, angle: number, w: number, h: number, b: number) => {
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(angle)
+    ctx.scale(w, h)
+    const color = ctx.createLinearGradient(-0.5, 0, 0.5, 0)
+    color.addColorStop(0, gray(0.8 * b))
+    color.addColorStop(0.5, gray(1.12 * b))
+    color.addColorStop(1, gray(0.9 * b))
+    ctx.fillStyle = color
     ctx.beginPath()
-    ctx.moveTo(start, 514)
-    const len = 330 + rand() * 110
-    for (let j = 0; j < len; j += 18) ctx.lineTo(start + 14 * Math.sin(j / 70), 517 + j)
-    ctx.stroke()
-    for (let j = 0; j < len; j += 16 + rand() * 9) {
-      leaf(
-        start + 14 * Math.sin(j / 70),
-        517 + j,
-        Math.PI + (rand() - 0.5) * 1.58,
-        14 + rand() * 17,
-        67 + rand() * 61,
-        130 + rand() * 117,
-      )
-    }
+    ctx.moveTo(0, 0)
+    ctx.bezierCurveTo(-0.62, -0.2, -0.5, -0.65, 0.05, -1)
+    ctx.bezierCurveTo(0.45, -0.62, 0.6, -0.2, 0, 0)
+    ctx.fill()
+    ctx.restore()
   }
-  // Rounded clusters for the leafy outline of distant trees.
-  for (let i = 0; i < 270; i++) {
+  const twig = (
+    x0: number,
+    y0: number,
+    drift: number,
+    len: number,
+    thick: number,
+    depth: number,
+    b: number,
+  ) => {
+    const phase = rand() * 6
+    const at = (j: number): [number, number] => [
+      x0 + drift * (j / len) * (j / len) * len * 0.35 + 7 * Math.sin(j / 55 + phase) * (j / len),
+      y0 + j,
+    ]
+    ctx.strokeStyle = gray(Math.min(255, b * 0.8))
+    ctx.lineWidth = thick
+    ctx.beginPath()
+    for (let j = 0; j <= len; j += 12) {
+      const [px, py] = at(j)
+      if (j) ctx.lineTo(px, py)
+      else ctx.moveTo(px, py)
+    }
+    ctx.stroke()
+    let side = rand() < 0.5 ? -1 : 1
+    for (let j = 14 + rand() * 14; j < len; j += 13 + rand() * 20) {
+      const [px, py] = at(j)
+      const h = 40 + rand() * 46 + (1 - j / len) * 14
+      if (py + h * 0.9 > 1018) break
+      side = -side
+      if (rand() < 0.16) continue
+      lance(
+        px,
+        py,
+        Math.PI + side * (0.15 + rand() * 0.6) + (rand() - 0.5) * 0.2,
+        7 + rand() * 6,
+        h,
+        b - rand() * 50,
+      )
+      if (depth > 0 && j > len * 0.2 && j < len * 0.75 && rand() < 0.3)
+        twig(
+          px,
+          py,
+          side * (0.5 + rand() * 0.6),
+          Math.min(len * 0.5, 1015 - py - 55),
+          1.6,
+          depth - 1,
+          b * 0.94,
+        )
+    }
+    const [ex, ey] = at(len)
+    lance(ex, ey, Math.PI + (rand() - 0.5) * 0.3, 8, 50 + rand() * 20, b)
+  }
+  for (let i = 0; i < 4; i++) {
+    const start = 62 + i * 128 + (rand() - 0.5) * 30
+    twig(start, 514, (rand() - 0.5) * 0.5, 330 + rand() * 120, 2.6, 2, 178 + rand() * 62)
+  }
+  // Tree crown: lobed sub-clumps of small leaves, sparse rim, twig gaps.
+  const cx = 768,
+    cy = 256
+  const lobes: [number, number, number][] = []
+  for (let i = 0; i < 11; i++) {
+    const a = (i / 11) * tau + rand() * 0.5,
+      d = i < 8 ? 105 + rand() * 50 : rand() * 70
+    lobes.push([cx + Math.sin(a) * d, cy + Math.cos(a) * d * 0.95, 48 + rand() * 32])
+  }
+  for (let i = 0; i < 40; i++) {
+    const l = lobes[Math.floor(rand() * lobes.length)]
+    ctx.strokeStyle = gray(120)
+    ctx.lineWidth = 1.6
+    ctx.beginPath()
+    ctx.moveTo(cx + (rand() - 0.5) * 20, cy + (rand() - 0.5) * 20)
+    ctx.lineTo(l[0] + (rand() - 0.5) * 40, l[1] + (rand() - 0.5) * 40)
+    ctx.stroke()
+  }
+  for (let i = 0; i < 1150; i++) {
+    const l = lobes[Math.floor(rand() * lobes.length)]
     const a = rand() * tau,
-      d = Math.sqrt(rand()) * 184
+      d = Math.pow(rand(), 0.62) * l[2]
+    const x = l[0] + Math.sin(a) * d * 1.1,
+      y = l[1] + Math.cos(a) * d
+    const r = Math.hypot(x - cx, y - cy)
+    if (r > 218 || rand() < 0.07 + 0.1 * (d / l[2])) continue
+    const top = 1 - (y - (cy - 190)) / 380
+    const rim = Math.min(1, d / l[2])
     leaf(
-      768 + Math.sin(a) * d,
-      256 + Math.cos(a) * d,
+      x,
+      y,
       rand() * tau,
-      22 + rand() * 22,
-      44 + rand() * 27,
-      130 + rand() * 125,
+      9 + rand() * 10,
+      20 + rand() * 20 + (1 - rim) * 4,
+      Math.min(255, 105 + top * 85 + rand() * 60 - (1 - rim) * 30),
     )
   }
   // Little arcs of grass with varied blades, grouped into tufts.
@@ -199,6 +277,8 @@ export function limb(
       if (i) m.join(k - sides, next - sides, next, k)
     }
   }
+  // Allow smaller shoots to start exactly on this branch.
+  return sample
 }
 
 export function fronds(leaves: Leaves, start: Vec, len: number, angle: number, color: number) {

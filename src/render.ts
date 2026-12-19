@@ -1,3 +1,5 @@
+import { rainwater } from './environment/water'
+import { hedgerow } from './environment/hedgerow'
 import { Engine } from '@babylonjs/core/Engines/engine'
 import { Scene } from '@babylonjs/core/scene'
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color'
@@ -11,7 +13,11 @@ import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder'
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial'
 import { Terrain } from './motion'
 import { contact } from './contact'
-import { litter, weather } from './surfaces'
+import { FxaaPostProcess } from '@babylonjs/core/PostProcesses/fxaaPostProcess'
+import { SSAO2RenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline'
+import { Texture } from '@babylonjs/core/Materials/Textures/texture'
+import { weather, panorama } from './finish'
+import { litter } from './surfaces'
 import { props } from './props'
 import { buildWorld } from './world'
 import { createSurvivor } from './survivor'
@@ -20,22 +26,19 @@ import type { Game } from './state'
 function sky(scene: Scene) {
   scene.clearColor = new Color4(0.7, 0.82, 0.87, 1)
   scene.fogMode = Scene.FOGMODE_LINEAR
-  scene.fogStart = 13
-  scene.fogEnd = 69
+  scene.fogStart = 10
+  scene.fogEnd = 99
   scene.fogColor = new Color3(0.74, 0.81, 0.84)
   const dome = CreateSphere('sky', { diameter: 220, segments: 24, sideOrientation: 1 }, scene)
   const m = new StandardMaterial('clouds', scene)
-  const pixels = dome.getVerticesData('position')!
-  const colors: number[] = []
-  for (let i = 0; i < pixels.length; i += 3) {
-    const t = Math.min(1, Math.max(0, pixels[i + 1]! / 65)) ** 0.61
-    const n = (Math.cos(pixels[i] * 0.15) + Math.sin(pixels[i + 2] * 0.15)) * 0.024
-    colors.push(0.84 - t * 0.49 + n, 0.88 - t * 0.32 + n, 0.88 - t * 0.17 + n, 1)
-  }
-  dome.setVerticesData('color', colors)
+  const skyTexture = new Texture(panorama, scene)
+  skyTexture.vScale = -1
+  skyTexture.vOffset = 1.054
+  m.emissiveTexture = skyTexture
+  m.emissiveColor.set(0.045, 0.052, 0.054)
+  dome.rotation.y = 0.62
   dome.material = m
   m.disableLighting = true
-  m.emissiveColor = Color3.White()
   dome.infiniteDistance = true
   dome.applyFog = false
   dome.isPickable = false
@@ -56,18 +59,18 @@ export async function renderer(canvas: HTMLCanvasElement, g: Game) {
   const camera = new FreeCamera('Over shoulder', new Vector3(0, 2, -3), scene)
   camera.minZ = 0.045
   camera.maxZ = 145
-  camera.fov = 0.9
+  camera.fov = 0.772
   camera.inputs.clear()
   const hemi = new HemisphericLight('Cloud light', new Vector3(0.1, 1, 0.1), scene)
-  hemi.intensity = 0.79
+  hemi.intensity = 0.69
   hemi.diffuse = new Color3(0.96, 0.985, 1)
   hemi.groundColor = new Color3(0.69, 0.635, 0.56)
-  const sun = new DirectionalLight('Morning', new Vector3(0.66, -1, -0.51).normalize(), scene)
-  sun.intensity = 0.69
-  sun.diffuse = new Color3(1, 0.942, 0.83)
+  const sun = new DirectionalLight('Morning', new Vector3(1.05, -0.84, 0.5).normalize(), scene)
+  sun.intensity = 2.75
+  sun.diffuse = new Color3(1, 0.842, 0.564)
   sun.shadowMinZ = 2
   sun.shadowMaxZ = 75
-  sun.shadowFrustumSize = 51
+  sun.shadowFrustumSize = 40
   // Follow the player in light space, one shadow texel at a time to keep edges stable.
   const resolution = 2048
   const texel = sun.shadowFrustumSize / resolution
@@ -79,28 +82,45 @@ export async function renderer(canvas: HTMLCanvasElement, g: Game) {
   shadows.filteringQuality = ShadowGenerator.QUALITY_HIGH
   shadows.bias = 0.00015
   shadows.normalBias = 0.018
-  shadows.darkness = 0.115
+  shadows.darkness = 0
   const terrain = new Terrain()
   buildWorld(scene, terrain.solid)
-  weather(scene)
   litter(scene)
   for (const m of scene.meshes) {
     m.receiveShadows = true
-    if (/^world:(structures|trees|leaves)/.test(m.name)) shadows.addShadowCaster(m, false)
+    if (/^world:(structures|vehicles|masonry|trees|greenhouse|brambles|canopy)/.test(m.name))
+      shadows.addShadowCaster(m, false)
   }
   const boundary = scene.meshes.length
   const refresh = props(scene, terrain)
-  const hero = await createSurvivor(scene)
+  weather(scene)
+  const [hero] = await Promise.all([createSurvivor(scene), hedgerow(scene)])
   // Soft skylight skimming across the folds when the willow blocks the sun.
-  const bounce = new DirectionalLight('Canal reflection', new Vector3(1, -0.65, 0.46).normalize(), scene)
+  const bounce = new DirectionalLight('Canal reflection', new Vector3(1, -0.35, 0.38).normalize(), scene)
   bounce.diffuse = new Color3(1, 0.88, 0.75)
-  bounce.intensity = 1.65
+  bounce.intensity = 0.69
   bounce.includedOnlyMeshes = hero.root.getChildMeshes()
+  const rim = new DirectionalLight('Sun through the willow', new Vector3(1, -0.17, -0.68).normalize(), scene)
+  rim.diffuse = new Color3(1, 0.75, 0.49)
+  rim.intensity = 4.65
+  rim.includedOnlyMeshes = hero.root.getChildMeshes()
   for (const m of scene.meshes.slice(boundary)) {
     m.receiveShadows = true
     shadows.addShadowCaster(m, false)
   }
+  scene.imageProcessingConfiguration.contrast = 1.19
+  scene.imageProcessingConfiguration.exposure = 1.21
   sky(scene)
+  rainwater(scene)
+  if (SSAO2RenderingPipeline.IsSupported) {
+    const ao = new SSAO2RenderingPipeline('Contact shade', scene, { ssaoRatio: 0.5, blurRatio: 1 }, [camera])
+    ao.samples = 10
+    ao.radius = 0.32
+    ao.totalStrength = 0.57
+    ao.maxZ = 34
+    ao.expensiveBlur = false
+  }
+  new FxaaPostProcess('Smooth edges', 1, camera)
   refresh(g)
   const feet = contact(scene)
   let arm = 1
@@ -118,11 +138,11 @@ export async function renderer(canvas: HTMLCanvasElement, g: Game) {
     hero.update(dt, speed, g.packed)
     const sin = Math.sin(g.yaw),
       cos = Math.cos(g.yaw)
-    const back = 3.12 * Math.cos(g.pitch)
-    const shoulder = Math.min(1.02, engine.getAspectRatio(camera) * 0.59)
+    const back = 2.96 * Math.cos(g.pitch)
+    const shoulder = Math.min(0.86, engine.getAspectRatio(camera) * 0.49)
     const end = { x: p.x - back * sin + cos * shoulder, z: p.z - back * cos - sin * shoulder }
-    const h = 1.14,
-      up = Math.max(0.24, h + 3.12 * Math.sin(g.pitch))
+    const h = 0.995,
+      up = Math.max(0.24, h + 2.96 * Math.sin(g.pitch))
     const allowed = terrain.fraction(p, h, end, up, 0.12)
     arm = Math.min(allowed, arm + dt * 2.7)
     camera.position.set(p.x + (end.x - p.x) * arm, h + (up - h) * arm, p.z + (end.z - p.z) * arm)

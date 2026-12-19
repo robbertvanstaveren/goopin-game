@@ -15,6 +15,19 @@ export class Terrain {
   canStand(x: number, z: number) {
     return x >= -61 && x <= 8.65 && z >= -6 && z <= 54 && this.clear(x, z)
   }
+  // A saved position can end up in new scenery after a map revision.
+  nearestOpen(p: Point) {
+    if (this.canStand(p.x, p.z)) return p
+    for (let step = 1; step <= 12; step++) {
+      for (let j = 0; j < 16; j++) {
+        const angle = (j * Math.PI) / 8
+        const x = p.x + 0.125 * step * Math.sin(angle)
+        const z = p.z + 0.125 * step * Math.cos(angle)
+        if (this.canStand(x, z)) return { x, z }
+      }
+    }
+    return null
+  }
   move(p: Point, dx: number, dz: number) {
     if (this.canStand(p.x + dx, p.z)) p.x += dx
     if (this.canStand(p.x, p.z + dz)) p.z += dz

@@ -175,7 +175,11 @@ export function props(s: Scene, terrain: Terrain) {
   const cord = merge('cord')
   const cloth = (shelter: boolean) => {
     const pos = (u: number, v: number) => {
-      const wave = sin(u * 18 + v * 1.1) * 0.031 + sin(u * 41 + v * 4.8) * 0.008
+      const wave =
+        sin(u * 18 + v * 1.1) * 0.041 +
+        sin(u * 41 + v * 4.8) * 0.012 +
+        sin(u * 9 - v * 5) * 0.021 +
+        cos(u * 71 + v * 7) * 0.006
       const sag = sin(u * PI) * 0.105
       return shelter
         ? vec(
@@ -184,9 +188,9 @@ export function props(s: Scene, terrain: Terrain) {
             (v - 0.5) * 2.72 + sag * (1 - 2 * v),
           )
         : vec(
-            (u - 0.5) * (1.36 + 0.135 * v) + wave * 0.46,
-            0.87 * v - (1 - v) * (0.069 + sin(PI * u) * 0.085 + sin(14 * u) * 0.035) - sag * (1 - v * 0.5),
-            wave - 0.053 * sin(v * PI),
+            (u - 0.5) * (1.49 + 0.135 * v) + wave * 0.46,
+            0.915 * v + (1 - v) * (0.16 - sin(PI * u) * 0.25 + sin(14 * u) * 0.065) - sag * (1.84 - v * 0.84),
+            wave * (2.12 - 1.34 * v) - 0.088 * sin(v * PI),
           )
     }
     const count = 52
@@ -393,7 +397,11 @@ export function props(s: Scene, terrain: Terrain) {
         const torn = u === 0 || u === 1 ? (random() - 0.5) * 0.037 : 0
         const ragged = v === 0 || v === 1 ? (random() - 0.5) * 0.024 : 0
         const curl = (u - 0.5) ** 6 * 1.6 + (v - 0.5) ** 6 * 1.3
-        return vec(x + stagger + torn, 0.044 + i * 0.007 + curl + 0.003 * sin(u * 11 + v * 5), z + ragged)
+        return vec(
+          x + stagger + torn,
+          0.044 + i * 0.007 + curl + 0.011 * sin(u * 11 + v * 5) + 0.008 * cos(v * 22 + u * 5),
+          z + ragged,
+        )
       },
       (u, v) => {
         if (u === 0 || v === 0 || u === 1 || v === 1) return '83633d'
@@ -419,6 +427,17 @@ export function props(s: Scene, terrain: Terrain) {
       0.013 + 0.03 * random(),
     ).rotation.y = random() * PI
   }
+  // Crushed corrugation, packing tape and folded flaps along the front edge.
+  for (let i = 0; i < 48; i++) {
+    const x = (i - 24) * 0.019
+    const y = 0.051 + 0.008 * sin(x * 12)
+    line('785334', 0.0021, [vec(x, y, -1.1), vec(x + 0.009, y + 0.009, -1.103), vec(x + 0.018, y, -1.1)])
+  }
+  for (const x of [-0.366, 0.318]) {
+    box('ac854b', x, 0.086, -0.93, 0.061, 0.008, 0.31).rotation.y = x * 0.5
+    for (let i = 0; i < 8; i++)
+      box('886641', x + i * 0.008 - 0.03, 0.091, -0.835, 0.003, 0.001, 0.076).rotation.y = x * 0.5
+  }
   const cardboard = merge('cardboard', bed.x, 0, bed.z)
 
   // Hand-me-down shirt folded into a pillow. Rounded sides and a piping seam.
@@ -432,7 +451,8 @@ export function props(s: Scene, terrain: Terrain) {
         const lat = (v - 0.5) * PI
         const a = superellipse(cos(angle)) * superellipse(cos(lat))
         const b = superellipse(sin(angle)) * superellipse(cos(lat))
-        const crease = 0.9 + 0.055 * sin(a * 8 + b) + 0.03 * cos(b * 9 + a * 11)
+        const crease =
+          0.9 + 0.13 * sin(a * 8 + b) + 0.06 * cos(b * 9 + a * 11) + 0.055 * sin(b * 14 + cos(a * 5))
         return vec(a * width * 0.5, superellipse(sin(lat)) * thickness * 0.5 * crease, b * depth * 0.5)
       },
       (u, v) => {
@@ -444,8 +464,8 @@ export function props(s: Scene, terrain: Terrain) {
     )
   }
   const pillow = cushion(0.816, 0.392, 0.237, (x, z) => {
-    const a = (x * 5) % 1,
-      b = (z * 3) % 1
+    const a = (x * 6.5 + 0.065 * sin(12 * z)) % 1,
+      b = (z * 4 + 0.041 * cos(7 * x)) % 1
     if (a < 0.09 || b < 0.075) return 'c3a871'
     if (a < 0.47 && b < 0.46) return '262f3a'
     if (a < 0.47 || b < 0.46) return '44525a'
@@ -464,6 +484,19 @@ export function props(s: Scene, terrain: Terrain) {
   ball('624834', -0.645, 0.156, -0.582, 0.031, 0.023, 0.009)
   ball('88664b', -0.629, 0.147, -0.584, 0.014, 0.011, 0.007)
   ball('624834', -0.591, 0.046, -0.582, 0.022, 0.023, 0.008)
+  for (let i = 0; i < 24; i++) {
+    const a = 2 * PI * random(),
+      y = i % 3 ? 0.167 + random() * 0.017 : 0.025 + random() * 0.014
+    ball(
+      '754630',
+      -0.62 + 0.079 * cos(a),
+      y,
+      -0.506 + 0.079 * sin(a),
+      0.007 + random() * 0.01,
+      0.004 + 0.01 * random(),
+      0.008,
+    )
+  }
   merge('mug', bed.x, 0, bed.z)
 
   // A pallet and a stitched sleeping bag replace the cardboard once covered.

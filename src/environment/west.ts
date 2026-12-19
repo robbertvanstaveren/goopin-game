@@ -1,6 +1,18 @@
 import type { Leaves } from './leaves'
 import { limb } from './leaves'
-import { type Batch, type Obstacle, type Vec, tau, randomStream, offset, shade, mix } from './geometry'
+import {
+  type Batch,
+  type Obstacle,
+  type Vec,
+  tau,
+  randomStream,
+  offset,
+  shade,
+  mix,
+  cross,
+  plus,
+  unit,
+} from './geometry'
 
 // Pickup anchor points (top surface height + 0.015). Nothing is modelled on them.
 export const westSpots = {
@@ -18,7 +30,17 @@ export const westSpots = {
   compass: { x: -24.55, y: 0.815, z: 41.6 },
 }
 
-export function west(m: Batch, leaves: Leaves, solid: Obstacle) {
+export function west(
+  structures: Batch,
+  vehicles: Batch,
+  masonry: Batch,
+  panes: Batch,
+  leaves: Leaves,
+  solid: Obstacle,
+) {
+  // Box and loft helpers share the active batch. Route bodywork to a
+  // separate material so the timber grain stays on buildings and crates.
+  let m = structures
   const rnd = randomStream(2718)
   const pi = Math.PI
   // Box sitting on y0 with height h.
@@ -285,20 +307,316 @@ export function west(m: Batch, leaves: Leaves, solid: Obstacle) {
   for (let i = 0; i < 6; i++) tuft(-33.5 + rnd() * 14, 0, 2.4 + rnd() * 1, 2)
 
   // ---------------------------------------------------------------- 2. BUS DEPOT
+  // Vehicle modelling helpers. Own random stream so the shared `rnd` sequence is untouched.
+  const vr = randomStream(40417)
+  const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
+  // Smooth pseudo-noise 0..1 for coherent grime and fade patches.
+  const soft = (p: Vec, f = 1) =>
+    0.5 +
+    0.25 * Math.sin(p[0] * 2.3 * f + Math.sin(p[1] * 3.1 * f) * 1.9 + p[2] * 1.7 * f) +
+    0.25 * Math.sin(p[0] * 5.1 * f - p[1] * 4.3 * f + Math.sin(p[2] * 3.7 * f) * 2.2)
+  type Sec = { x: number; y0: number; y1: number; hw: number; rt?: number; rb?: number; nx?: number }
+  type Dent = { at: Vec; r: number; d: number; dir: Vec }
+  const dent = (p: Vec, ds: Dent[]): Vec => {
+    let q = p
+    for (const t of ds) {
+      const d = Math.hypot(p[0] - t.at[0], p[1] - t.at[1], p[2] - t.at[2]) / t.r
+      if (d < 1) q = plus(q, t.dir, t.d * (1 - d * d) ** 2)
+    }
+    return q
+  }
+  // Rounded-rectangle ring in the YZ plane (arc corners, optional extra side/top verts for dents).
+  const ringAt = (s: Sec, zc: number, k: number, kt: number, n: number): Vec[] => {
+    const hw = s.hw,
+      h = s.y1 - s.y0
+    const rt = Math.min(s.rt ?? 0.1, h * 0.45, hw * 0.9)
+    const rb = Math.min(s.rb ?? 0.06, h * 0.45, hw * 0.9)
+    const pts: Vec[] = []
+    const arc = (cz: number, cy: number, r: number, a0: number, a1: number) => {
+      for (let i = 0; i <= n; i++) {
+        const a = a0 + ((a1 - a0) * i) / n
+        pts.push([s.x, cy + Math.sin(a) * r, cz + Math.cos(a) * r])
+      }
+    }
+    arc(zc + hw - rt, s.y1 - rt, rt, 0, pi / 2)
+    for (let i = 1; i <= kt; i++) pts.push([s.x, s.y1, zc + (hw - rt) * (1 - (2 * i) / (kt + 1))])
+    arc(zc - hw + rt, s.y1 - rt, rt, pi / 2, pi)
+    for (let i = 1; i <= k; i++) pts.push([s.x, s.y1 - rt - ((s.y1 - rt - s.y0 - rb) * i) / (k + 1), zc - hw])
+    arc(zc - hw + rb, s.y0 + rb, rb, pi, 1.5 * pi)
+    arc(zc + hw - rb, s.y0 + rb, rb, 1.5 * pi, tau)
+    for (let i = 1; i <= k; i++) pts.push([s.x, s.y0 + rb + ((s.y1 - rt - s.y0 - rb) * i) / (k + 1), zc + hw])
+    return pts
+  }
+  // Smooth-shaded lofted bodywork along x with per-vertex paint, dents and flat end caps.
+  const loft = (
+    secs: Sec[],
+    zc: number,
+    paint: (p: Vec) => number,
+    dents: Dent[] = [],
+    k = 3,
+    kt = 2,
+    n = 3,
+  ) => {
+    const rings = secs.map((s) => ringAt(s, zc, k, kt, n).map((p) => dent(p, dents)))
+    const idx = rings.map((r, i) => {
+      const cy = (secs[i].y0 + secs[i].y1) / 2
+      return r.map((p, j) => {
+        const a = r[(j + r.length - 1) % r.length],
+          b = r[(j + 1) % r.length]
+        let nn = unit(cross([1, 0, 0], plus(b, a, -1)))
+        if (nn[1] * (p[1] - cy) + nn[2] * (p[2] - zc) < 0) nn = [-nn[0], -nn[1], -nn[2]]
+        return m.vertex(p, unit([secs[i].nx ?? 0, nn[1], nn[2]]), paint(p))
+      })
+    })
+    for (let i = 0; i + 1 < idx.length; i++) {
+      const A = idx[i],
+        B = idx[i + 1]
+      for (let j = 0; j < A.length; j++) {
+        const j1 = (j + 1) % A.length
+        m.join(A[j], A[j1], B[j1], B[j])
+      }
+    }
+    for (const [i, sg] of [
+      [0, -1],
+      [rings.length - 1, 1],
+    ] as [number, number][]) {
+      const r = rings[i]
+      const c: Vec = [secs[i].x, (secs[i].y0 + secs[i].y1) / 2, zc]
+      const col = shade(paint(c), 0.9)
+      for (let j = 0; j < r.length; j++) m.quad(r[j], r[(j + 1) % r.length], c, c, col, [sg, 0, 0])
+    }
+  }
+  // Bevelled slab (trim, hatch, rail).
+  const slab = (
+    x0: number,
+    x1: number,
+    y0: number,
+    y1: number,
+    hw: number,
+    zc: number,
+    r: number,
+    col: number,
+  ) => {
+    const S = (x: number, i: number, nx: number): Sec => ({
+      x,
+      y0: y0 + i * 0.6,
+      y1: y1 - i * 0.6,
+      hw: hw - i,
+      rt: r,
+      rb: r,
+      nx,
+    })
+    loft(
+      [S(x0, r, -0.7), S(x0 + r * 0.7, 0, 0), S(x1 - r * 0.7, 0, 0), S(x1, r, 0.7)],
+      zc,
+      (p) => shade(col, 0.85 + 0.25 * soft(p, 1.7)),
+      [],
+      0,
+      0,
+      1,
+    )
+  }
+  // Quad whose normal faces away from `ref`.
+  const outQuad = (a: Vec, b: Vec, c: Vec, d: Vec, col: number, ref: Vec) => {
+    let n = unit(cross(plus(b, a, -1), plus(d, a, -1)))
+    const o = [
+      (a[0] + b[0] + c[0] + d[0]) / 4 - ref[0],
+      (a[1] + b[1] + c[1] + d[1]) / 4 - ref[1],
+      (a[2] + b[2] + c[2] + d[2]) / 4 - ref[2],
+    ]
+    if (n[0] * o[0] + n[1] * o[1] + n[2] * o[2] < 0) n = [-n[0], -n[1], -n[2]]
+    m.quad(a, b, c, d, col, n)
+  }
+  // Surface of revolution around a z-parallel axis through c; prof = [radius, axial offset].
+  const lathe = (
+    c: Vec,
+    prof: [number, number][],
+    seg: number,
+    cols: number[],
+    zig = 0,
+    jit = 0.12,
+    arc: [number, number] = [0, tau],
+  ) => {
+    const rmax = Math.max(...prof.map((q) => q[0]))
+    const pt = (i: number, q: [number, number]): Vec => {
+      const t = arc[0] + ((arc[1] - arc[0]) * i) / seg
+      const r = q[0] > rmax * 0.97 ? q[0] * (1 - zig * (i % 2)) : q[0]
+      return [c[0] + Math.cos(t) * r, c[1] + Math.sin(t) * r, c[2] + q[1]]
+    }
+    for (let k = 0; k + 1 < prof.length; k++)
+      for (let i = 0; i < seg; i++)
+        outQuad(
+          pt(i, prof[k]),
+          pt(i + 1, prof[k]),
+          pt(i + 1, prof[k + 1]),
+          pt(i, prof[k + 1]),
+          shade(cols[k % cols.length], 1 - jit * vr()),
+          c,
+        )
+  }
+  // Tyre with bulged sidewalls and tread blocks, dished rim, hub and lug nuts. o = outward z sign.
+  const wheel = (
+    x: number,
+    y: number,
+    z: number,
+    R: number,
+    wd: number,
+    o: number,
+    rimCol: number,
+    hubCol: number,
+    seg = 26,
+    both = false,
+  ) => {
+    const h = wd / 2,
+      c: Vec = [x, y, z]
+    const tyre = (
+      [
+        [0.6, 0.96],
+        [0.82, 1],
+        [0.95, 0.8],
+        [1, 0.42],
+        [1, -0.42],
+        [0.95, -0.8],
+        [0.82, -1],
+        [0.6, -0.96],
+      ] as [number, number][]
+    ).map(([r, a]): [number, number] => [r * R, a * h])
+    lathe(c, tyre, seg, [0x232120, 0x2a2724, 0x3b372f, 0x2e2b27, 0x3b372f, 0x2a2724, 0x232120], 0.05, 0.25)
+    const rimSide = (sd: number) => {
+      const P = (
+        [
+          [0.7, 0.9],
+          [0.64, 1.03],
+          [0.58, 0.9],
+          [0.32, 0.76],
+          [0.28, 0.96],
+          [0.14, 1.0],
+          [0.02, 1.0],
+        ] as [number, number][]
+      ).map(([r, a]): [number, number] => [r * R, a * h * sd])
+      lathe(
+        c,
+        P,
+        seg,
+        [rimCol, shade(rimCol, 0.7), shade(rimCol, 0.5), shade(hubCol, 0.7), hubCol, shade(hubCol, 0.8)],
+        0,
+        0.15,
+      )
+      for (let i = 0; i < 6; i++) {
+        const t = (i * tau) / 6
+        m.rod(
+          [x + Math.cos(t) * 0.2 * R, y + Math.sin(t) * 0.2 * R, z + sd * h * 0.98],
+          [x + Math.cos(t) * 0.2 * R, y + Math.sin(t) * 0.2 * R, z + sd * h * 1.12],
+          0.05 * R,
+          0.04 * R,
+          0x3a3631,
+          5,
+        )
+      }
+    }
+    rimSide(o)
+    if (both) rimSide(-o)
+  }
+  // Dark wheel well with a flared lip, on a body side at z (s = outward sign).
+  const arch = (x: number, y: number, z: number, R: number, s: number, lip = 0x2a2018) => {
+    const a0 = -0.07,
+      a1 = pi + 0.07,
+      n = 12
+    const c: Vec = [x, y, z]
+    const P = (i: number, dz = 0): Vec => {
+      const t = a0 + ((a1 - a0) * i) / n
+      return [x + Math.cos(t) * R, y + Math.sin(t) * R, z + s * dz]
+    }
+    for (let i = 0; i < n; i++) {
+      m.leaf(P(i), P(i + 1), c, 0x2a2420, [0, 0, s])
+      m.rod(P(i, 0.012), P(i + 1, 0.012), 0.035, 0.035, lip, 4)
+    }
+  }
+  const busSecs = (y0: number, y1: number, hw: number, rt: number, rb: number, L = 5): Sec[] =>
+    [-1, -0.988, -0.9, -0.78, -0.64, -0.48, -0.32, -0.16, 0, 0.16, 0.32, 0.48, 0.64, 0.78, 0.9, 0.988, 1].map(
+      (f) => {
+        const dx = f * L
+        const e = Math.max(0, Math.abs(dx) - (L - 0.1))
+        const inset = e * 1.2
+        return {
+          x: cx + dx,
+          y0: y0 + inset * 0.5,
+          y1: y1 - inset,
+          hw: hw - inset,
+          rt,
+          rb,
+          nx: e > 0 ? Math.sign(dx) * (e > 0.05 ? 0.7 : 0.35) : 0,
+        }
+      },
+    )
+  m = vehicles
   const cx = -50.5,
     cz = 12.6
   solid(cx, cz, 10, 2.4, 3)
-  bx(cx, cz, 10, 2.4, 2.3, 0xcaa021, 0.5)
-  bx(cx, cz, 10.06, 2.46, 0.5, 0x8b4e2a, 0.5)
-  bx(cx, cz, 10.06, 2.46, 0.1, 0x4b4034, 1.35)
-  bx(cx, cz, 9.8, 2.2, 0.16, 0xb9a35a, 2.8)
+  const busDents: Dent[] = [
+    { at: [cx + 1.64, 1.9, cz + 1.2], r: 0.9, d: 0.07, dir: [0, 0, -1] },
+    { at: [cx - 3.28, 2.1, cz - 1.2], r: 0.8, d: 0.06, dir: [0, 0, 1] },
+    { at: [cx + 5, 1.2, cz + 0.8], r: 0.7, d: 0.1, dir: [-1, 0, 0] },
+    { at: [cx - 5, 0.8, cz - 0.2], r: 0.5, d: 0.06, dir: [1, 0, 0] },
+    { at: [cx + 3.7, 2.96, cz + 0.5], r: 0.8, d: 0.06, dir: [0, -1, 0] },
+    { at: [cx - 1.0, 2.8, cz + 0.9], r: 0.7, d: 0.05, dir: [0, -1, 0] },
+    { at: [cx - 1.5, 0.75, cz + 1.23], r: 0.7, d: 0.09, dir: [0, 0, -1] },
+    { at: [cx + 0.5, 0.7, cz - 1.23], r: 0.6, d: 0.07, dir: [0, 0, 1] },
+  ]
+  // Faded chalky yellow, sun-bleached roof line, rusty sills.
+  const upperPaint = (p: Vec) => {
+    let c = mix(0xc09a26, 0xa4903c, soft(p))
+    c = mix(c, 0xb7a872, clamp01((p[1] - 2.25) / 0.6) * 0.45)
+    c = mix(c, mix(0x6a4a2a, 0x4e4332, soft(p, 2.3)), clamp01((1.45 - p[1]) / 0.7) * 0.8)
+    return mix(c, 0x80602e, clamp01((soft(p, 3.1) - 0.72) / 0.2) * 0.5)
+  }
+  const skirtPaint = (p: Vec) => {
+    const c = mix(0x7d4624, 0x9a6038, soft(p, 1.3))
+    return mix(c, mix(0x3e2c20, 0x5a3a22, soft(p, 2.6)), clamp01((0.95 - p[1]) / 0.4) * 0.6)
+  }
+  const roofPaint = (p: Vec) => {
+    const c = mix(0xb4a468, 0x9a8f62, soft(p, 1.4))
+    return mix(c, 0x5a6a38, clamp01((soft(p, 2.1) - 0.75) / 0.2) * 0.55)
+  }
+  loft(busSecs(0.5, 1.02, 1.23, 0.05, 0.05), cz, skirtPaint, busDents, 2, 2)
+  loft(busSecs(0.96, 2.8, 1.215, 0.3, 0.05), cz, upperPaint, busDents, 5, 2)
+  loft(busSecs(2.74, 2.96, 1.12, 0.09, 0.03, 4.92), cz, roofPaint, busDents, 1, 2, 2)
+  slab(cx - 4.9, cx + 4.9, 1.33, 1.45, 1.235, cz, 0.03, 0x4b4034) // belt moulding
+  slab(cx + 0.7, cx + 1.3, 2.96, 3.05, 0.3, cz, 0.03, 0x8a8660) // roof hatch
+  // Chassis rails, fuel tank and a drooping tailpipe under the floor.
+  for (const s of [-1, 1]) bx(cx, cz + s * 0.62, 9.2, 0.12, 0.14, 0x2b2926, 0.38)
+  m.rod([cx - 1.8, 0.33, cz + 0.55], [cx - 0.5, 0.33, cz + 0.55], 0.2, 0.2, 0x6a4a30, 8)
+  m.rod([cx - 4.4, 0.4, cz + 0.45], [cx - 5.15, 0.36, cz + 0.45], 0.05, 0.05, 0x3a3835, 8)
   for (const s of [-1, 1]) {
     const zf = cz + s * 1.215
     for (let i = 0; i < 6; i++) {
       const x = cx - 4.1 + i * 1.64
       if (s === -1 && i === 5) continue // door slot
-      bx(x, zf, 1.15, 0.03, 0.8, i === 2 ? 0x6f8f8c : 0x2b3a3d, 1.7)
-      bx(x, zf + s * 0.01, 0.04, 0.04, 0.8, 0xcaa021, 1.7)
+      const dusty = i === 2,
+        gone = (s === 1 && i === 4) || (s === -1 && i === 1)
+      const zg = zf + s * 0.016
+      const g0 = dusty ? 0x55706b : 0x1b2b2e,
+        g1 = dusty ? 0x86a09a : 0x405c5c
+      bx(x, zf, 1.27, 0.02, 0.92, 0x181a17, 1.64) // rubber gasket
+      bx(x, zf, 0.045, 0.04, 0.88, 0xa8892c, 1.66) // mullion
+      const pane = (ya: number, yb: number, a: number, b: number) =>
+        panes.quad(
+          [x - 0.55, ya, zg],
+          [x + 0.55, ya, zg],
+          [x + 0.55, yb, zg],
+          [x - 0.55, yb, zg],
+          a,
+          [0, 0, s],
+          b,
+        )
+      if (gone) {
+        m.leaf([x - 0.55, 1.72, zg], [x - 0.05, 1.72, zg], [x - 0.45, 2.1, zg], g0, [0, 0, s])
+        m.leaf([x + 0.55, 1.72, zg], [x + 0.1, 1.72, zg], [x + 0.5, 1.95, zg], g0, [0, 0, s])
+      } else {
+        pane(1.72, 2.1, g0, mix(g0, g1, 0.5))
+        pane(2.12, 2.5, mix(g0, g1, 0.5), g1)
+      }
+      m.rod([x - 0.56, 2.11, zg], [x + 0.56, 2.11, zg], 0.012, 0.012, 0x1a1c1a, 4) // slider rail
     }
     for (let i = 0; i < 14; i++)
       bx(
@@ -311,11 +629,64 @@ export function west(m: Batch, leaves: Leaves, solid: Obstacle) {
         0.55 + rnd() * 2,
       )
   }
+  // Weathering: panel seams, rust blooms with run-off, curled roof skin, drip moss.
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 5; i++) {
+      const x = cx - 3.28 + i * 1.64
+      m.rod([x, 1.02, cz + s * 1.218], [x, 2.62, cz + s * 1.218], 0.007, 0.007, 0x4a3c20, 3)
+    }
+    for (let i = 0; i < 16; i++) {
+      const x = cx - 4.6 + vr() * 9.2,
+        y = vr() < 0.7 ? 1.08 + vr() * 0.4 : 2.58 + vr() * 0.1,
+        w = 0.2 + vr() * 0.5,
+        h = 0.1 + vr() * 0.22,
+        c = mix(0x6a3a1e, 0x8c5a2c, vr()),
+        z = cz + s * 1.222,
+        sx = x + w * (0.2 + vr() * 0.6),
+        L = 0.2 + vr() * 0.5
+      if (s === -1 && x > cx + 3.1 && x < cx + 4.8) continue
+      m.quad(
+        [x, y, z],
+        [x + w, y + 0.03, z],
+        [x + w * 0.85, y + h, z],
+        [x + 0.04, y + h * 0.9, z],
+        shade(c, 0.8),
+        [0, 0, s],
+        c,
+      )
+      m.quad(
+        [sx, y, z],
+        [sx + 0.05, y, z],
+        [sx + 0.04, y - L, z],
+        [sx - 0.01, y - L, z],
+        shade(c, 0.7),
+        [0, 0, s],
+        mix(c, 0xa4903c, 0.6),
+      )
+    }
+  }
+  m.quad(
+    [cx - 4.6, 2.97, cz + 0.95],
+    [cx - 4.05, 2.97, cz + 0.95],
+    [cx - 4.0, 3.07, cz + 1.12],
+    [cx - 4.62, 3.1, cz + 1.1],
+    0x9a8f62,
+    [0, 0.9, 0.4],
+    0x7a6f4c,
+  )
+  for (const [dx, dz] of [
+    [-4.5, -0.9],
+    [-2.0, 0.95],
+    [0.3, -0.95],
+    [3.9, 0.9],
+  ])
+    m.clump([cx + dx, 2.99, cz + dz], 0.2, 0.05, 0.14, 0x56683a, 5)
+  m.rod([cx + 3.22, 0.75, cz - 1.3], [cx + 3.22, 2.2, cz - 1.3], 0.022, 0.022, 0x6a665c, 5) // door grab rail
   // Seized folding doors, rubber seals and a corroded step.
   bx(cx + 3.93, cz - 1.25, 1.24, 0.04, 2.03, 0x282925, 0.53)
   for (const x of [cx + 3.65, cx + 4.21]) {
     bx(x, cz - 1.28, 0.51, 0.035, 1.9, 0xb98926, 0.6)
-    for (const y of [0.76, 1.56]) bx(x, cz - 1.31, 0.39, 0.03, 0.69, 0x354548, y)
+    for (const y of [0.76, 1.56]) panes.box(x, y + 0.345, cz - 1.31, 0.39, 0.69, 0.03, 0x354548)
   }
   bx(cx + 3.93, cz - 1.3, 1.26, 0.24, 0.085, 0x624635, 0.45)
   for (let i = 0; i < 6; i++) bx(cx - 4.48, cz - 1.24, 0.82, 0.042, 0.032, 0x483e30, 0.61 + i * 0.062)
@@ -324,31 +695,133 @@ export function west(m: Batch, leaves: Leaves, solid: Obstacle) {
       bx(x, cz + s * 0.9, 0.05, 0.05, 0.25, 0x4b4742, 2.95)
     }
   // front, rear
-  bx(cx + 5.01, cz, 0.04, 2.0, 1.1, 0x2e4244, 1.5)
-  bx(cx + 5.02, cz, 0.04, 1.4, 0.25, 0xd88a2a, 2.65)
-  bx(cx + 5.02, cz, 0.04, 1.4, 0.35, 0x2a2926, 0.7)
-  bx(cx + 5.1, cz, 0.2, 2.5, 0.2, 0x2c2a28, 0.45)
+  const fx = cx + 5
+  bx(fx + 0.012, cz, 0.04, 2.0, 1.1, 0x14181a, 1.5) // gasket
+  for (const h of [-1, 1]) {
+    const za = cz + h * 0.04,
+      zb = cz + h * 0.93
+    panes.quad(
+      [fx + 0.036, 1.58, za],
+      [fx + 0.036, 1.58, zb],
+      [fx + 0.036, 1.8, zb],
+      [fx + 0.036, 1.8, za],
+      0x4c5a52,
+      [1, 0, 0],
+      0x2a4040,
+    )
+    panes.quad(
+      [fx + 0.036, 1.8, za],
+      [fx + 0.036, 1.8, zb],
+      [fx + 0.036, 2.54, zb],
+      [fx + 0.036, 2.54, za],
+      0x2a4040,
+      [1, 0, 0],
+      0x56726e,
+    )
+  }
+  m.rod([fx + 0.04, 1.5, cz], [fx + 0.04, 2.6, cz], 0.03, 0.03, 0x14181a, 4)
+  for (const [dz, y] of [
+    [-0.4, 1.7],
+    [-0.3, 2.45],
+    [0.45, 2.5],
+    [0.9, 2.1],
+    [0.8, 1.65],
+  ])
+    m.rod([fx + 0.045, 2.0, cz + 0.5], [fx + 0.045, y, cz + 0.5 + dz], 0.004, 0.004, 0x9db0aa, 3)
+  bx(fx - 0.01, cz, 0.04, 1.4, 0.25, 0xb97a30, 2.65) // destination blind
+  for (let i = 0; i < 3; i++) bx(fx + 0.012, cz - 0.4 + i * 0.4, 0.01, 0.25, 0.08, 0x4a3a22, 2.74)
+  bx(fx + 0.02, cz, 0.04, 1.4, 0.35, 0x2a2926, 0.7) // grille
+  for (let i = 0; i < 5; i++)
+    m.rod(
+      [fx + 0.045, 0.74 + i * 0.075, cz - 0.65],
+      [fx + 0.045, 0.74 + i * 0.075, cz + 0.65],
+      0.012,
+      0.012,
+      0x6a665e,
+      4,
+    )
+  // sagging bumper bar with raked ends
+  m.rod([fx + 0.1, 0.57, cz - 1.0], [fx + 0.1, 0.52, cz + 1.0], 0.1, 0.1, 0x3a3733, 8)
+  m.rod([fx + 0.1, 0.57, cz - 1.0], [fx - 0.05, 0.6, cz - 1.22], 0.09, 0.08, 0x3a3733, 6)
+  m.rod([fx + 0.1, 0.52, cz + 1.0], [fx - 0.05, 0.5, cz + 1.22], 0.09, 0.08, 0x3a3733, 6)
   for (const s of [-1, 1]) {
-    m.rod([cx + 5.0, 0.95, cz + s * 0.8], [cx + 5.14, 0.95, cz + s * 0.8], 0.17, 0.17, 0xe8dcae, 8)
-    bx(cx - 5.02, cz + s * 0.9, 0.04, 0.25, 0.3, 0xa0302a, 1.0)
+    // headlamp: housing, lens (smashed on one side)
+    const hz = cz + s * 0.8
+    m.rod([fx - 0.03, 0.95, hz], [fx + 0.1, 0.95, hz], 0.2, 0.19, 0x3b372f, 10)
+    if (s === 1) m.rod([fx + 0.1, 0.95, hz], [fx + 0.15, 0.95, hz], 0.15, 0.14, 0xcfc597, 10)
+    else {
+      m.rod([fx + 0.1, 0.95, hz], [fx + 0.12, 0.95, hz], 0.15, 0.1, 0x58544a, 10)
+      m.rod([fx + 0.12, 0.95, hz], [fx + 0.1, 0.62, hz - 0.1], 0.008, 0.008, 0x1a1a18, 3)
+    }
+    // wiper, parked on one side and standing off the glass on the other
+    const pz = cz + s * 0.78
+    const P: Vec = [fx + 0.05, 1.6, pz]
+    const T: Vec = s === 1 ? [fx + 0.14, 2.22, cz + 0.3] : [fx + 0.05, 1.7, cz + s * -0.07]
+    m.rod(P, offset(P, 0, 0.03, 0), 0.03, 0.03, 0x2b2a28, 5)
+    m.rod(P, T, 0.01, 0.01, 0x3a3835, 3)
+    const A = plus(P, plus(T, P, -1), 0.3)
+    m.rod(offset(A, 0, -0.035, 0), offset(T, 0, -0.035, 0), 0.02, 0.02, 0x121212, 4)
+    // mirror arm and head (one torn loose)
+    const loose = s === -1
+    const mz = cz + s * (loose ? 1.4 : 1.5)
+    m.rod([fx - 0.15, 2.0, cz + s * 1.2], [fx - 0.08, loose ? 1.75 : 2.05, mz], 0.015, 0.015, 0x2b2b28, 4)
+    bx(fx - 0.08, mz, 0.06, 0.05, 0.28, 0x2d2c28, loose ? 1.45 : 1.92)
+    m.quad(
+      [fx - 0.112, loose ? 1.47 : 1.94, mz - 0.02],
+      [fx - 0.112, loose ? 1.47 : 1.94, mz + 0.02],
+      [fx - 0.112, loose ? 1.71 : 2.18, mz + 0.02],
+      [fx - 0.112, loose ? 1.71 : 2.18, mz - 0.02],
+      0x3a4c4c,
+      [-1, 0, 0],
+      0x6a8482,
+    )
+    // tail lamp cluster
+    bx(cx - 5.03, cz + s * 0.9, 0.06, 0.29, 0.34, 0x1f1d1b, 0.98)
+    bx(cx - 5.065, cz + s * 0.9, 0.02, 0.23, 0.28, s === 1 ? 0x8f2e29 : 0x9a8c6a, 1.01)
     m.rod([cx - 5.1, 0.6, cz + s * 0.3], [cx - 5.1, 2.9, cz + s * 0.3], 0.025, 0.025, 0x4b4742, 4)
   }
+  // rear window, gasket and plate
+  bx(cx - 5.015, cz, 0.03, 1.5, 0.7, 0x14181a, 1.85)
+  panes.quad(
+    [cx - 5.032, 1.9, cz - 0.7],
+    [cx - 5.032, 1.9, cz + 0.7],
+    [cx - 5.032, 2.5, cz + 0.7],
+    [cx - 5.032, 2.5, cz - 0.7],
+    0x2a403f,
+    [-1, 0, 0],
+    0x55706c,
+  )
+  bx(cx - 5.06, cz, 0.02, 0.5, 0.2, 0xb6ad8c, 0.75)
   for (let i = 0; i < 5; i++) bx(cx - 5.1, cz, 0.04, 0.6, 0.03, 0x4b4742, 0.8 + i * 0.4)
   // wheels (one missing, bus rests on blocks)
   for (const x of [cx - 3.3, cx + 3.2])
     for (const s of [-1, 1]) {
+      arch(x, 0.55, cz + s * 1.234, 0.68, s)
       if (x > cx && s === -1) {
         for (let i = 0; i < 3; i++)
           bx(x, cz - 1.0, 0.5 - i * 0.05, 0.4, 0.2, mix(0x8a8780, 0xa09c94, rnd()), i * 0.2)
+        // bare axle stub and brake drum
+        m.rod([x, 0.55, cz - 1.0], [x, 0.55, cz - 1.45], 0.09, 0.08, 0x3a3530, 6)
+        lathe(
+          [x, 0.55, cz - 1.3],
+          [
+            [0.3, -0.07],
+            [0.3, 0.07],
+            [0.12, 0.09],
+            [0.03, 0.09],
+          ],
+          12,
+          [0x6a4a34, 0x5a4636, 0x3a3128],
+          0,
+          0.2,
+        )
         continue
       }
-      m.rod([x, 0.55, cz + s * 1.05], [x, 0.55, cz + s * 1.35], 0.55, 0.55, 0x1f1d1b, 10)
-      m.rod([x, 0.55, cz + s * 1.35], [x, 0.55, cz + s * 1.38], 0.25, 0.25, 0x9a5a30, 8)
+      wheel(x, 0.55, cz + s * 1.15, 0.55, 0.3, s, 0x6d6254, 0x9a5a30)
     }
-  m.rod([cx + 0.8, 0.55, cz - 2.0], [cx + 0.8, 0.55, cz - 1.7], 0.55, 0.55, 0x1f1d1b, 10)
-  m.rod([cx + 0.8, 0.55, cz - 2.025], [cx + 0.8, 0.55, cz - 2], 0.32, 0.32, 0x645747, 12)
-  m.rod([cx + 0.8, 0.55, cz - 2.035], [cx + 0.8, 0.55, cz - 2.025], 0.17, 0.17, 0x302b25, 12)
+  wheel(cx + 0.8, 0.55, cz - 1.85, 0.55, 0.3, -1, 0x6a6050, 0x7a5a3a, 26, true)
   solid(cx + 0.8, cz - 1.85, 1.1, 0.4, 1.1)
+  m = structures
   // roof rack, luggage, stove pipe and a rooftop garden
   for (const s of [-1, 1])
     m.rod([cx - 4, 3.2, cz + s * 0.9], [cx + 1.5, 3.2, cz + s * 0.9], 0.03, 0.03, 0x4b4742, 4)
@@ -442,6 +915,7 @@ export function west(m: Batch, leaves: Leaves, solid: Obstacle) {
   for (let i = 0; i < 12; i++) tuft(-56 + rnd() * 12.5, 0, 1.5 + rnd() * 3, 2)
 
   // ---------------------------------------------------------------- 3. WORKSHOP
+  m = masonry
   const brick = () => mix(0x7a4a3a, 0xa0624a, rnd())
   for (let i = 0; i < 16; i++) {
     const z = 28.5 + i
@@ -467,6 +941,7 @@ export function west(m: Batch, leaves: Leaves, solid: Obstacle) {
     bx(-57.01, 29 + rnd() * 14, 0.02, 0.5 + rnd() * 1.2, 0.4 + rnd() * 1.0, c, 0.3 + rnd() * 2)
     bx(-42.99, 29 + rnd() * 12, 0.02, 0.5 + rnd() * 1.2, 0.4 + rnd() * 1.0, c, 0.3 + rnd() * 2)
   }
+  m = structures
   // Entrance: leaning posts, broken lintel, hanging sign.
   cyl(-52.4, 0, 28.15, 0.12, 3.4, 0x6b4c33, 5)
   cyl(-47.6, 0, 28.15, 0.12, 3.1, 0x6b4c33, 5)
@@ -506,29 +981,236 @@ export function west(m: Batch, leaves: Leaves, solid: Obstacle) {
     vine(i % 2 ? -56.85 : -43.15, 1.9 + rnd() * 0.8, z, 4 + Math.floor(rnd() * 7), i % 2 ? 1 : -1, 0)
   }
   for (let i = 0; i < 4; i++) vine(-55 + i * 2.5, 2.0 + rnd() * 0.5, 43.85, 5, 0, -1)
+  m = vehicles
   // Rusty microcar on the west side.
-  bx(-54.2, 34, 3.6, 1.6, 0.6, 0x3b7f88, 0.35)
-  bx(-54.4, 34, 1.9, 1.4, 0.55, 0x3b7f88, 0.95)
-  bx(-54.4, 34, 2.0, 1.5, 0.08, 0x2f656c, 1.5)
   solid(-54.2, 34, 3.6, 1.6, 1.5)
-  for (const s of [-1, 1]) {
-    bx(-54.4, 34 + s * 0.71, 1.5, 0.02, 0.35, 0x20292b, 1.05)
-    for (const x of [-55.3, -53.1]) {
-      m.rod([x, 0.32, 34 + s * 0.8], [x, 0.32, 34 + s * 0.98], 0.32, 0.32, 0x222020, 9)
-      m.rod([x, 0.32, 34 + s * 0.98], [x, 0.32, 34 + s * 1.0], 0.14, 0.14, 0xb9b4a4, 7)
-    }
-    for (let i = 0; i < 5; i++)
-      bx(
-        -55.8 + rnd() * 3.2,
-        34 + s * 0.81,
-        0.4 + rnd() * 0.5,
-        0.02,
-        0.2 + rnd() * 0.2,
-        rust(),
-        0.4 + rnd() * 0.5,
-      )
-    m.clump([-52.4, 0.7, 34 + s * 0.5], 0.12, 0.1, 0.1, 0xe8dcae, 5)
+  const carPaint = (p: Vec) => {
+    let c = mix(0x3b7f88, 0x4a8a8a, soft(p))
+    c = mix(c, 0x7fa3a0, clamp01((p[1] - 0.8) / 0.4) * 0.3)
+    c = mix(c, mix(0x6a3a22, 0x4a3a2e, soft(p, 2.4)), clamp01((0.62 - p[1]) / 0.25) * 0.8)
+    return mix(c, 0x7a4a2c, clamp01((soft(p, 2.7) - 0.7) / 0.2) * 0.55)
   }
+  const roofCarPaint = (p: Vec) =>
+    mix(mix(0x2f656c, 0x3f7078, soft(p, 1.3)), 0x56683a, clamp01((soft(p, 2.2) - 0.78) / 0.2) * 0.5)
+  const carDents: Dent[] = [
+    { at: [-53.0, 0.93, 34.15], r: 0.55, d: 0.09, dir: [0, -1, 0] },
+    { at: [-54.6, 0.7, 34.8], r: 0.5, d: 0.08, dir: [0, 0, -1] },
+    { at: [-55.2, 0.55, 33.2], r: 0.45, d: 0.07, dir: [0, 0, 1] },
+    { at: [-52.4, 0.5, 33.5], r: 0.4, d: 0.09, dir: [1, 0, 0] },
+    { at: [-54.2, 1.58, 33.8], r: 0.5, d: 0.04, dir: [0, -1, 0] },
+  ]
+  const T = (x: number, y0: number, y1: number, hw: number, nx = 0): Sec => ({
+    x,
+    y0,
+    y1,
+    hw,
+    rt: 0.16,
+    rb: 0.07,
+    nx,
+  })
+  loft(
+    [
+      T(-56.0, 0.44, 0.8, 0.64, -0.7),
+      T(-55.92, 0.39, 0.88, 0.74, -0.35),
+      T(-55.6, 0.35, 0.95, 0.8),
+      T(-55.0, 0.35, 0.97, 0.8),
+      T(-54.2, 0.35, 0.96, 0.8),
+      T(-53.5, 0.35, 0.95, 0.8),
+      T(-53.0, 0.35, 0.92, 0.8),
+      T(-52.65, 0.37, 0.86, 0.77),
+      T(-52.46, 0.4, 0.8, 0.7),
+      T(-52.4, 0.44, 0.74, 0.58, 0.7),
+    ],
+    34,
+    carPaint,
+    carDents,
+    2,
+    4,
+  )
+  const Cb = (x: number, y1: number, hw: number, nx = 0): Sec => ({
+    x,
+    y0: 0.92,
+    y1,
+    hw,
+    rt: 0.06,
+    rb: 0.02,
+    nx,
+  })
+  loft(
+    [
+      Cb(-53.42, 1.0, 0.66, 0.7),
+      Cb(-53.52, 1.2, 0.69),
+      Cb(-53.66, 1.42, 0.7),
+      Cb(-53.85, 1.5, 0.7),
+      Cb(-54.4, 1.5, 0.7),
+      Cb(-55.0, 1.5, 0.7),
+      Cb(-55.2, 1.44, 0.69),
+      Cb(-55.33, 1.28, 0.67),
+      Cb(-55.4, 1.05, 0.62, -0.7),
+    ],
+    34,
+    carPaint,
+    carDents,
+    1,
+    2,
+  )
+  const Rf = (x: number, y1: number, hw: number, nx = 0): Sec => ({
+    x,
+    y0: 1.44,
+    y1,
+    hw,
+    rt: 0.07,
+    rb: 0.02,
+    nx,
+  })
+  loft(
+    [
+      Rf(-55.42, 1.46, 0.64, -0.7),
+      Rf(-55.34, 1.55, 0.72),
+      Rf(-55.0, 1.58, 0.74),
+      Rf(-54.4, 1.59, 0.74),
+      Rf(-53.8, 1.58, 0.74),
+      Rf(-53.5, 1.54, 0.7),
+      Rf(-53.4, 1.46, 0.62, 0.7),
+    ],
+    34,
+    roofCarPaint,
+    carDents,
+    0,
+    2,
+    2,
+  )
+  // Windscreen (raked) and rear glass with tinted gradient, wiper and cracks.
+  const gw = (u: number, dz: number): Vec => [-53.454 - 0.196 * u + 0.012, 1.06 + 0.34 * u + 0.007, 34 + dz]
+  panes.quad(
+    gw(0.02, 0.58),
+    gw(0.02, -0.58),
+    gw(0.98, -0.58),
+    gw(0.98, 0.58),
+    0x24383a,
+    [0.87, 0.5, 0],
+    0x587672,
+  )
+  m.rod(gw(0.05, -0.4), gw(0.45, 0.2), 0.01, 0.01, 0x2a2927, 3)
+  m.rod(gw(0.03, -0.2), gw(0.4, 0.3), 0.018, 0.018, 0x121212, 4)
+  for (const [u, dz] of [
+    [0.9, 0.3],
+    [0.7, 0.55],
+    [0.2, 0.5],
+    [0.95, -0.1],
+  ])
+    m.rod(gw(0.6, 0.1), gw(u, dz), 0.004, 0.004, 0x9db0aa, 3)
+  panes.quad(
+    [-55.37, 1.12, 33.54],
+    [-55.37, 1.12, 34.46],
+    [-55.19, 1.42, 34.46],
+    [-55.19, 1.42, 33.54],
+    0x2a3a3b,
+    [-0.8, 0.6, 0],
+    0x4f6866,
+  )
+  // Pressed grille, bonnet trim, a bent bumper and a faded enamel plate.
+  bx(-52.4, 34, 0.028, 0.71, 0.284, 0x252522, 0.466)
+  for (let i = 0; i < 17; i++) {
+    const z = 33.68 + i * 0.04
+    m.rod([-52.371, 0.486, z], [-52.378, 0.73, z], 0.007, 0.006, 0x928775, 5)
+  }
+  for (const height of [0.463, 0.749]) {
+    m.rod([-52.37, height, 33.64], [-52.37, height, 34.36], 0.016, 0.016, 0xb6b0a2, 8)
+  }
+  m.rod([-52.357, 0.68, 34], [-52.329, 0.68, 34], 0.059, 0.05, 0xaa793d, 16)
+  m.rod([-52.36, 0.4, 33.31], [-52.33, 0.36, 34.68], 0.051, 0.054, 0x857f73, 10)
+  bx(-52.267, 34, 0.022, 0.408, 0.106, 0xc0ad73, 0.324)
+  for (let i = 0; i < 6; i++) bx(-52.253, 33.844 + i * 0.061, 0.008, 0.025, 0.052, 0x332e2b, 0.352)
+  for (const side of [-1, 1]) {
+    const z = 34 + side * 0.68
+    m.rod([-52.342, 0.38, z], [-52.62, 0.39, z + side * 0.144], 0.056, 0.042, 0x776b5a, 8)
+    m.rod([-52.42, 0.51, 34 + side * 0.52], [-52.36, 0.51, 34 + side * 0.52], 0.049, 0.042, 0xc8712f, 14)
+    // Each glass lens has a raised bezel and vertical flutes.
+    const center = 34 + side * 0.5
+    m.rod([-52.58, 0.7, center], [-52.35, 0.7, center], 0.148, 0.136, 0x292a27, 24)
+    m.rod([-52.35, 0.7, center], [-52.325, 0.7, center], 0.135, 0.124, 0xb4ad9c, 24)
+    m.rod([-52.325, 0.7, center], [-52.311, 0.7, center], 0.108, 0.098, 0xd7cfaf, 24)
+    for (let i = -5; i <= 5; i++) {
+      const dz = i * 0.017,
+        dy = Math.sqrt(0.098 ** 2 - dz * dz)
+      m.rod([-52.31, 0.7 - dy, center + dz], [-52.31, 0.7 + dy, center + dz], 0.003, 0.003, 0x92886f, 4)
+    }
+    const rail = 34 + side * 0.51
+    m.rod([-53.39, 0.935, rail], [-52.69, 0.84, rail], 0.007, 0.007, 0x233d3b, 4)
+    m.rod([-52.69, 0.84, rail], [-52.45, 0.795, rail], 0.007, 0.007, 0x233d3b, 4)
+    m.rod([-53.7, 1.035, 34 + side * 0.68], [-53.58, 1.117, 34 + side * 0.92], 0.014, 0.016, 0x585445, 6)
+    m.rod([-53.606, 1.151, 34 + side * 0.92], [-53.56, 1.151, 34 + side * 0.92], 0.081, 0.074, 0x4c5c58, 16)
+  }
+  // Door seams, handles, sills and lamps.
+  for (const s of [-1, 1]) {
+    const dz = 34 + s * 0.806
+    for (const x of [-55.05, -53.95]) m.rod([x, 0.45, dz], [x, 0.93, dz], 0.006, 0.006, 0x14201f, 3)
+    m.rod([-55.05, 0.45, dz], [-53.95, 0.45, dz], 0.006, 0.006, 0x14201f, 3)
+    m.rod([-54.1, 0.78, dz], [-54.0, 0.78, dz], 0.014, 0.014, 0x7b776c, 4)
+    const wz = 34 + s * 0.89
+    for (const x of [-55.3, -53.1]) {
+      arch(x, 0.32, 34 + s * 0.806, 0.36, s)
+      lathe(
+        [x, 0.32, wz],
+        [
+          [0.34, -0.12],
+          [0.4, -0.12],
+          [0.4, 0.12],
+          [0.34, 0.12],
+        ],
+        10,
+        [0x2d6670, 0x3b7f88, 0x336f78],
+        0,
+        0.2,
+        [-0.1, pi + 0.1],
+      )
+      wheel(x, 0.32, wz, 0.32, 0.18, s, 0x8a8478, 0x6a6458, 24)
+    }
+    bx(-52.7, 34 + s * 0.74, 0.1, 0.02, 0.1, 0x2a2926, 0.55)
+    bx(-56.03, 34 + s * 0.55, 0.04, 0.14, 0.1, 0x8f2e29, 0.7)
+    bx(-54.4, 34 + s * 0.707, 1.5, 0.02, 0.35, 0x151a1b, 1.05) // window gasket
+    if (s === 1) {
+      panes.quad(
+        [-55.08, 1.09, 34.724],
+        [-53.72, 1.09, 34.724],
+        [-53.72, 1.36, 34.724],
+        [-55.08, 1.36, 34.724],
+        0x2a3c3e,
+        [0, 0, 1],
+        0x587270,
+      )
+    } else {
+      panes.quad(
+        [-55.08, 1.09, 33.276],
+        [-53.72, 1.09, 33.276],
+        [-53.72, 1.36, 33.276],
+        [-55.08, 1.36, 33.276],
+        0x1c2a2d,
+        [0, 0, -1],
+        0x4a6563,
+      )
+    }
+    // Ragged rust patches bleed down from the window and sill.
+    for (let i = 0; i < 5; i++) {
+      const x = -55.52 + rnd() * 2.38
+      const w = 0.08 + 0.21 * rnd(),
+        h = 0.05 + rnd() * 0.16,
+        colour = rust()
+      const y = 0.44 + rnd() * 0.46
+      for (let j = 0; j < 12; j++) {
+        const t = j / 12,
+          fall = h * (0.24 + 0.76 * Math.sin(t * pi)) * (0.38 + 0.71 * vr())
+        const u = x + w * t
+        m.leaf([u, y, dz], [u + w * 0.124, y + 0.009 * vr(), dz], [u + 0.011, y - fall, dz], colour, [
+          0,
+          0,
+          s,
+        ])
+      }
+    }
+  }
+  m = structures
   // Workbench (hammer spot at top y=0.95) and pegboard.
   bx(-56.2, 38, 0.9, 5, 0.08, 0x7e5a3a, 0.87)
   for (const z of [35.6, 40.4]) for (const x of [-56.55, -55.85]) bx(x, z, 0.1, 0.1, 0.87, 0x5a4a38)

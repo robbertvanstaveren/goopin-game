@@ -438,9 +438,15 @@ async function start() {
   )
   label('capacity', capacity() + ' / ' + size() ** 2)
   if (!terrain.canStand(g.player.x, g.player.z)) {
-    g.player = { x: 0, z: 0 }
-    home = true
+    const open = terrain.nearestOpen(g.player)
+    g.player = open ?? { x: 0, z: 0 }
+    if (!open) home = true
   }
+  for (const id of items) {
+    const p = g.dropped[id]
+    if (p && !terrain.canStand(p.x, p.z)) g.dropped[id] = terrain.nearestOpen(p) ?? nearbyDrop()
+  }
+  refresh(g)
   scene.executeWhenReady(() => {
     ready = true
     show('cover', false)

@@ -50,6 +50,12 @@ it('has a walkable path from the willow to an unobstructed pickup point for ever
   try {
     const t = new Terrain()
     buildWorld(scene, t.solid)
+    const oldDrop = { x: 2.3, z: 13 }
+    expect(t.canStand(oldDrop.x, oldDrop.z)).toBe(false)
+    const open = t.nearestOpen(oldDrop)!
+    expect(t.canStand(open.x, open.z)).toBe(true)
+    expect(Math.hypot(open.x - oldDrop.x, open.z - oldDrop.z)).toBeLessThan(0.5)
+    expect(t.nearestOpen(open)).toEqual(open)
     t.solid(6, 20, 0.125, 0.125, 2)
     t.solid(1.55, 1.75, 0.67, 0.56, 0.54)
     const q: Point[] = [{ x: 0, z: 0 }]

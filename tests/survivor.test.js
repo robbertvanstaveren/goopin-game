@@ -46,3 +46,25 @@ test('the carrier hand has the grip pose used when switching bags', () => {
   expect(index).toBeGreaterThanOrEqual(0)
   expect(hand.primitives[0].targets[index].POSITION).toBeDefined()
 })
+
+test('the head and curls are skinned to the neck and the hair has an embedded fibre map', () => {
+  const skin = gltf.skins[0]
+  const neck = skin.joints.findIndex((j) => gltf.nodes[j].name === 'Neck')
+  const binStart = 20 + file.readUInt32LE(12) + 8
+  for (const name of ['06 • Freckles', '07 • Chestnut curls']) {
+    const node = gltf.nodes.find((n) => n.name === name)
+    expect(node.skin).toBe(0)
+    const prim = gltf.meshes[node.mesh].primitives[0]
+    const accessor = gltf.accessors[prim.attributes.JOINTS_0]
+    const view = gltf.bufferViews[accessor.bufferView]
+    const offset = binStart + (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0)
+    const bytes = accessor.componentType === 5121 ? 1 : 2
+    for (let i = 0; i < accessor.count; i += 113) {
+      expect(file.readUIntLE(offset + i * (view.byteStride ?? 4 * bytes), bytes)).toBe(neck)
+    }
+    if (name.includes('curls')) {
+      const texture = gltf.materials[prim.material].pbrMetallicRoughness.baseColorTexture
+      expect(gltf.images[gltf.textures[texture.index].source].bufferView).toBeDefined()
+    }
+  }
+})

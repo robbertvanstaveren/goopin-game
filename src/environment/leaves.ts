@@ -94,16 +94,23 @@ function atlas(ctx: CanvasRenderingContext2D) {
     )
   }
   // Little arcs of grass with varied blades, grouped into tufts.
-  for (let i = 0; i < 54; i++) {
-    const x = 768 + (rand() - 0.5) * 340
-    const h = 120 + rand() * 366
-    const bend = (x - 768) * 0.26 + (rand() - 0.5) * 89
-    const b = 127 + rand() * 128
-    ctx.fillStyle = gray(b)
+  for (let i = 0; i < 48; i++) {
+    const x = 768 + (rand() - 0.5) * 229
+    const h = 98 + rand() * 374
+    const bend = (x - 768) * 0.92 + (rand() - 0.5) * 118
+    const b = 137 + rand() * 118
+    const w = 2 + rand() * 5
+    const height = h * (1 - Math.abs(bend) * 0.0019)
+    const tip = Math.min(1005, Math.max(531, x + bend))
+    const color = ctx.createLinearGradient(0, 1019, 0, 1019 - height)
+    color.addColorStop(0, gray(b * 0.44))
+    color.addColorStop(0.64, gray(b * 0.84))
+    color.addColorStop(1, gray(b))
+    ctx.fillStyle = color
     ctx.beginPath()
-    ctx.moveTo(x - 6, 1018)
-    ctx.quadraticCurveTo(x - 5, 1018 - h * 0.76, x + bend, 1018 - h)
-    ctx.quadraticCurveTo(x + 8, 1018 - h * 0.72, x + 6, 1018)
+    ctx.moveTo(x - w, 1019)
+    ctx.bezierCurveTo(x - w, 1019 - height * 0.62, tip - 0.3 * bend, 1019 - height * 1.03, tip, 1019 - height)
+    ctx.bezierCurveTo(tip - 0.3 * bend + w, 1019 - height * 0.97, x + w, 1019 - height * 0.58, x + w, 1019)
     ctx.fill()
   }
 }
@@ -132,7 +139,7 @@ export class Leaves extends Batch {
   }
   finishLeaves(scene: Scene) {
     const mat = this.finish(scene, 'leaves')
-    if (typeof document === 'undefined') return
+    if (typeof document === 'undefined') return mat
     const tex = new DynamicTexture('leaf atlas', tile * 2, scene, true, Texture.TRILINEAR_SAMPLINGMODE)
     const ctx = tex.getContext() as CanvasRenderingContext2D
     // Put the large cluster tile on the top right and grass on the bottom right.
@@ -149,6 +156,7 @@ export class Leaves extends Batch {
     mat.useAlphaFromDiffuseTexture = true
     mat.transparencyMode = Material.MATERIAL_ALPHATEST
     mat.alphaCutOff = 0.43
+    return mat
   }
 }
 

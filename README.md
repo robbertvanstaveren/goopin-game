@@ -34,13 +34,20 @@ One IndexedDB save lives in the current browser profile and origin. Existing sav
 
 Open [the survivor preview](http://127.0.0.1:5173/character/) to rotate, zoom, switch bags and try idle, walk and run. Select **Close-up** for the head study or **Hands** to inspect the grip. **Freeze pose** holds a stride while you rotate the view. **Reset view** returns to the full character. It uses the game model and pose code without accessing your save.
 
-The editable source is [survivor-v3.blend](art/survivor/survivor-v3.blend). The game loads [survivor.glb](public/models/survivor.glb) directly. Blender is only needed to edit or regenerate the art.
+The editable source is [survivor-v5.blend](art/survivor/survivor-v5.blend). The game loads [survivor.glb](public/models/survivor.glb) directly. Blender is only needed to edit or regenerate the art.
 
-The first model uses Day One v02 for the outfit and Day Eight for the backpack. The front of the face is an interpretation. The Blender file contains 15 meshes on one 14-joint armature. Use the Outliner to show the hidden Willow rig or Satchel. For material preview use the packed texture and Dye vertex colors. The rest pose in Blender differs from the game because `src/survivor.ts` drives the joints at runtime.
+The survivor uses Day One v02 for the outfit and Day Eight for the backpack. The front of the face is an interpretation. The Blender file contains 15 meshes on one 14-joint armature. Use the Outliner to show the hidden Willow rig or Satchel. For material preview use the packed textures and Dye vertex colors. The rest pose in Blender differs from the game because `src/survivor.ts` drives the joints at runtime.
 
 To edit by hand, save a separate copy of the blend file. Export all objects, including both bags, as glTF Binary with skinning, active vertex colors and Y up. Keep the joint names, Tomatoes and Satchel unchanged. Replace the GLB and run the tests. Check both bags and the sleeves, waist and shoes through a full stride.
 
-To reproduce the current model, run [tailor.py](art/survivor/tailor.py) on the preserved [v2 model](art/survivor/survivor-v2.blend). This script sculpts the hair and clothing, rebuilds both hands, adds the Grip shape key to the right hand and refines the shoes. **It overwrites survivor-v3.blend and the game GLB**. Make copies before hand editing. Export shape keys when exporting by hand.
+To reproduce v5 from the preserved [v3 model](art/survivor/survivor-v3.blend), run both commands from the repository root. [drape.py](art/survivor/drape.py) sculpts the hood, folds, seams, mud and both bags. [portrait.py](art/survivor/portrait.py) refines the face, adds stubble and combs the curls with a packed fibre texture. **These commands overwrite the v4 and v5 Blender files and the game GLB.** Save any independent edits separately. If starting with an intact v4, run only the second command.
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup art/survivor/survivor-v3.blend --python-exit-code 1 --python art/survivor/drape.py
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup art/survivor/survivor-v4.blend --python-exit-code 1 --python art/survivor/portrait.py
+```
+
+To reproduce v3, run [tailor.py](art/survivor/tailor.py) on the preserved [v2 model](art/survivor/survivor-v2.blend). This script sculpts the hair and clothing, rebuilds both hands, adds the Grip shape key to the right hand and refines the shoes. **It overwrites survivor-v3.blend and the game GLB**. Make copies before hand editing. Export shape keys when exporting by hand.
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup art/survivor/survivor-v2.blend --python-exit-code 1 --python art/survivor/tailor.py
@@ -52,11 +59,15 @@ To reproduce the v2 head study, run [sculpt.py](art/survivor/sculpt.py) in Blend
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup art/survivor/survivor.blend --python-exit-code 1 --python art/survivor/sculpt.py
 ```
 
-Only if you need to regenerate v1, run the following command at the project root. **This overwrites survivor.blend and the game GLB**. Run the v2 and then the v3 commands afterwards to restore the current model. Tested with Blender 5.3.1 and the bundled glTF exporter.
+Only if you need to regenerate v1, run the following command at the project root. **This overwrites survivor.blend and the game GLB**. Run the v2 through v5 commands afterwards to restore the current model. Tested with Blender 5.3.1 and the bundled glTF exporter.
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 --python art/survivor/build.py
 ```
+
+## Environment
+
+The game combines generated architecture and vegetation with instanced plants, scanned materials, moving water reflections and directional shadows. WebGL 2 enables the full lighting pass. The [environment asset register](art/environment/README.md) lists the CC0 sources, checked-in files and Blender foliage build instructions. The sky, plants and material maps are served locally.
 
 ## Development
 

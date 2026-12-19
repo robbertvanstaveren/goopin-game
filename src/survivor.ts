@@ -1,3 +1,5 @@
+import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial'
+import { scan } from './finish'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader'
 import '@babylonjs/loaders/glTF/2.0/glTFLoader'
@@ -11,6 +13,15 @@ export async function createSurvivor(scene: Scene) {
     import.meta.env.BASE_URL + 'models/survivor.glb',
     scene,
   )
+  // Match the cloth in the viewer and in the world. The UVs follow the
+  // skinned geometry, so the weave stays on the cloth as the sleeves bend.
+  const fabric = meshes.find((m) => m.material?.name === 'Darned cotton')?.material as PBRMaterial | undefined
+  if (fabric) {
+    const weave = scan(scene, 'denim_fabric_03', true)
+    weave.level = 0.24
+    weave.uScale = weave.vScale = 1.7
+    fabric.bumpTexture = weave
+  }
   const root = new TransformNode('survivor', scene)
   // The artist faces +Y in Blender. Keep the GLB's Z reflection but remove
   // Babylon's extra half-turn so the player looks along the path (+Z).

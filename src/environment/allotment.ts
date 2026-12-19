@@ -48,10 +48,35 @@ export function greenhouse(m: Batch, glass: Batch, leaves: Leaves, solid: Obstac
     }
   }
   // Old wire fence. The detachable rain sheet is placed by the game.
-  for (const x of [-3.5, -1.5]) m.box(x, 0.59, 13, 0.104, 1.18, 0.104, timber)
-  for (let i = 0; i < 11; i++) m.box(-3.5 + i * 0.2, 0.56, 13, 0.013, 1.09, 0.013, wire)
-  for (let i = 1; i <= 6; i++) m.box(-2.5, i * 0.18, 13, 2, 0.014, 0.014, wire)
-  solid(-2.5, 13, 2, 0.09, 1.15)
+  // The damaged run on the right carries the orange sheet. The break in
+  // the middle leaves the muddy trail open all the way to the doorway.
+  for (const [x0, x1] of [
+    [-4.1, -1.62],
+    [1.11, 3.47],
+    [3.47, 5.63],
+  ]) {
+    const span = x1 - x0
+    const base = (t: number): Vec => [
+      x0 + span * t,
+      1.18 - 0.117 * Math.sin(t * Math.PI),
+      13 + 0.056 * Math.sin(6 * t),
+    ]
+    for (const x of [x0, x1]) {
+      const tip: Vec = [x + 0.057 * Math.sin(9 * x), 1.29 + 0.086 * Math.cos(17 * x), 13]
+      m.rod([x, -0.01, 13], tip, 0.077, 0.061, timber, 7)
+      for (let j = 0; j < 4; j++)
+        m.rod([x - 0.061, 1 + j * 0.029, 13], [x + 0.064, 1.025 + j * 0.029, 13], 0.016, 0.016, 0xa89672, 5)
+    }
+    for (let i = 0; i < 14; i++) {
+      const a = base(i / 14),
+        b = base((i + 1) / 14)
+      m.rod([a[0], 0.07, a[2]], a, 0.008, 0.007, wire, 4)
+      for (let j = 1; j <= 6; j++) {
+        m.rod([a[0], (a[1] * j) / 6, a[2]], [b[0], (b[1] * j) / 6, b[2]], 0.009, 0.008, wire, 4)
+      }
+    }
+    solid((x0 + x1) / 2, 13, span, 0.13, 1.18)
+  }
 
   // Pitched greenhouse and front/back gables.
   for (const z of [17, 27]) {
@@ -67,7 +92,7 @@ export function greenhouse(m: Batch, glass: Batch, leaves: Leaves, solid: Obstac
         if (i === 4) break
         for (let j = 0; j < 3; j++) {
           const y = 0.38 + j * 0.87
-          if (rand() > 0.16)
+          if (rand() > 0.32)
             glass.box(px - s * 0.25, y + 0.43, z, 0.47, 0.86, 0.009, rand() < 0.4 ? 0x9ca468 : 0x9fc8b3)
         }
       }
@@ -129,10 +154,15 @@ export function greenhouse(m: Batch, glass: Batch, leaves: Leaves, solid: Obstac
       m.rod([x, 2.96, z], [0, 4.34, z], 0.064, 0.064, frame, 5)
       for (let k = 0; k < 3; k++) {
         const y = k * 0.87 + 0.37
-        if (rand() > 0.14)
+        if (rand() > 0.3)
           glass.quad([x, y, z], [x, y, z + 1], [x, y + 0.87, z + 1], [x, y + 0.87, z], 0x97b9ad, [0, 1, 0])
       }
-      if (rand() > 0.27)
+      // Storm-damaged roof: extra bays stay open so the rafters read against the sky.
+      if (
+        rand() > 0.27 &&
+        !(s < 0 && (j === 3 || j === 4 || j === 8)) &&
+        !(s > 0 && (j === 6 || j === 7 || j === 1))
+      )
         glass.quad([x, 2.98, z], [x, 2.98, z + 1], [0, 4.34, z + 1], [0, 4.34, z], 0xb8c9bc, [0, 1, 0])
       if (j % 3 === 0) m.rod([x, 0.32, z], [x, 2.98, z + 1], 0.035, 0.035, rust, 5)
       if (j === 5 || j === 1) continue
@@ -249,4 +279,359 @@ export function greenhouse(m: Batch, glass: Batch, leaves: Leaves, solid: Obstac
         }
     }
   }
+  derelict(m, glass, leaves)
+}
+
+// Extra deterministic dressing: rusted roof ribs, broken ridge, vines, soil, collapsed fence and yard debris.
+// Uses its own random stream so the original layout and item coordinates are unchanged.
+function derelict(m: Batch, glass: Batch, leaves: Leaves) {
+  const r = randomStream(60417)
+  const span = (a: number, b: number) => a + (b - a) * r()
+  const iron = 0x5a4a3c,
+    rustA = 0x8a4a2c,
+    rustB = 0xb06a3a,
+    frame = 0x48635a,
+    timber = 0x7a5d41,
+    soil = 0x4a3a2a,
+    moss = 0x59693a
+  const roofY = (x: number) => 4.34 - Math.abs(x) * 0.3886
+  const leafCol = () => (r() < 0.12 ? mix(0x9a8a3a, 0x7a5a2e, r()) : mix(0x3d5a2c, 0x8a9440, r()))
+  const vine = (from: Vec, step: Vec, n: number, wob: number) => {
+    let p = from
+    for (let i = 0; i < n; i++) {
+      const q = offset(
+        p,
+        step[0] + (r() - 0.5) * wob,
+        step[1] * (0.8 + r() * 0.4),
+        step[2] + (r() - 0.5) * wob,
+      )
+      m.rod(p, q, 0.014, 0.012, 0x4c4a26, 3)
+      for (let k = 0; k < 2; k++) {
+        const a = r() * tau,
+          l = 0.1 + r() * 0.16
+        leaves.plant(
+          0,
+          q,
+          offset(q, Math.cos(a) * l, -0.06 - r() * 0.1, Math.sin(a) * l),
+          a,
+          0.22 + r() * 0.2,
+          leafCol(),
+        )
+      }
+      p = q
+    }
+  }
+  const tuft = (x: number, z: number, h: number, col: number, y = 0) => {
+    for (let i = 0; i < 5; i++) {
+      const a = r() * tau,
+        l = h * (0.5 + r() * 0.6),
+        w = 0.025 + r() * 0.02
+      const bx = x + Math.cos(a) * 0.04,
+        bz = z + Math.sin(a) * 0.04
+      m.leaf(
+        [bx, y, bz],
+        [bx + w * Math.cos(a + 1.57), y, bz + w * Math.sin(a + 1.57)],
+        [bx + Math.cos(a) * l * 0.5, y + l, bz + Math.sin(a) * l * 0.5],
+        mix(col, 0xb0a060, r() * 0.35),
+      )
+    }
+  }
+
+  // Roof: glazing bars (some broken), dangling rafters, split ridge cap and finials.
+  for (const s of [-1, 1])
+    for (let j = 0; j < 10; j++)
+      for (const q of [0.33, 0.66]) {
+        if (r() < 0.14) continue
+        const z = 17 + j + q
+        const t = r() > 0.25 ? 0 : span(0.5, 2.8)
+        const droop = t === 0 ? 0 : 0.12
+        m.rod(
+          [s * 3.5, 3.0, z],
+          [s * t, roofY(t) + 0.03 - droop, z],
+          0.015,
+          0.012,
+          r() < 0.5 ? rustA : 0x56685c,
+          4,
+        )
+      }
+  for (const [s, j] of [
+    [-1, 3],
+    [1, 6],
+    [-1, 8],
+    [1, 2],
+    [1, 7],
+  ])
+    m.rod(
+      [0, 4.3, 17 + j],
+      [s * span(0.6, 1.1), span(3.0, 3.5), 17.08 + j],
+      0.045,
+      0.03,
+      r() < 0.5 ? rustA : frame,
+      5,
+    )
+  m.rod([0, 4.46, 17.2], [0, 4.46, 20.9], 0.055, 0.055, rustA, 6)
+  m.rod([0, 4.44, 22.4], [0, 4.42, 26.8], 0.055, 0.055, rustA, 6)
+  m.rod([0, 4.46, 20.9], [0.22, 4.1, 21.45], 0.05, 0.04, rustB, 5)
+  m.rod([0, 4.44, 22.4], [-0.25, 4.0, 21.9], 0.05, 0.04, rustB, 5)
+  for (const z of [17, 27]) m.rod([0, 4.38, z], [0, 5.05, z], 0.05, 0.01, iron, 5)
+  for (let i = 0; i < 10; i++) {
+    if (i === 3 || i === 4) continue
+    const z = 17.5 + i
+    m.rod([0, 4.46, z], [0, 4.6 + r() * 0.06, z], 0.03, 0.004, iron, 4)
+  }
+  // Half-collapsed ridge lantern.
+  {
+    const z0 = 18.4,
+      z1 = 20.2
+    for (const s of [-1, 1])
+      for (const z of [z0, z1]) {
+        m.rod([s * 0.55, 4.34, z], [s * 0.55, 4.98, z], 0.035, 0.03, frame, 5)
+        m.rod([s * 0.62, 4.95, z], [0, 5.45, z], 0.03, 0.025, s < 0 ? rustA : frame, 5)
+      }
+    for (const s of [-1, 1]) m.rod([s * 0.58, 4.98, z0], [s * 0.58, 4.98, z1], 0.03, 0.03, frame, 5)
+    m.rod([0, 5.47, z0 - 0.2], [0, 5.5, z1 + 0.2], 0.04, 0.04, rustA, 5)
+    glass.quad([0.55, 4.4, z0], [0.55, 4.4, z1], [0.55, 4.95, z1], [0.55, 4.95, z0], 0xb8c9bc, [1, 0, 0])
+    glass.quad([0.62, 4.98, z0], [0.62, 4.98, z1], [0.05, 5.43, z1], [0.05, 5.43, z0], 0xa9c2b3, [0, 1, 0])
+    glass.leaf([-0.6, 5.0, z0], [-0.6, 5.0, z0 + 0.5], [-1.1, 4.75, z0 + 0.2], 0xb4c8b8)
+  }
+  // Leaning iron stovepipe.
+  m.rod([-1.9, 3.5, 25.6], [-1.98, 5.2, 25.62], 0.1, 0.095, iron, 8)
+  m.rod([-1.98, 5.2, 25.62], [-1.62, 5.42, 25.7], 0.09, 0.09, rustA, 8)
+  for (const y of [3.9, 4.5]) m.rod([-1.93, y, 25.6], [-1.94, y + 0.05, 25.6], 0.125, 0.125, rustB, 8)
+  // Gutters and downpipes, partly fallen.
+  for (const s of [-1, 1]) {
+    for (let j = 0; j < 10; j++) {
+      if (r() < 0.22) continue
+      const sag = r() < 0.3 ? 0.25 : 0
+      m.rod([s * 3.66, 2.9, 17 + j], [s * 3.66, 2.9 - sag, 18 + j], 0.045, 0.045, 0x667064, 6)
+    }
+    for (const z of [17.05, 26.95])
+      m.rod([s * 3.68, 0.1, z], [s * (3.66 + r() * 0.08), 2.85, z], 0.035, 0.035, 0x5d5a50, 5)
+  }
+  // Long walls: mid mullions, broken cross-bracing, rust streaks, algae stains, cracks, shards.
+  for (const s of [-1, 1]) {
+    for (let j = 0; j < 10; j++) {
+      const z = 17 + j
+      if (r() > 0.1) m.box(s * 3.5, 1.67, z + 0.5, 0.07, 2.6, 0.05, frame)
+      if (j % 3 === 1) m.rod([s * 3.5, 0.4, z + 1], [s * 3.5, span(1.5, 2.9), z + 0.2], 0.03, 0.03, rustA, 5)
+      for (let k = 0; k < 2; k++) {
+        const h = span(0.4, 1.6)
+        m.box(s * 3.585, 2.9 - h / 2, z + r(), 0.012, h, 0.03, mix(0x6e5a44, 0x9a5a34, r()))
+      }
+    }
+    for (let i = 0; i < 28; i++) {
+      const z = 17.5 + r() * 9,
+        y = 0.4 + r() * 2.4
+      const w = span(0.15, 0.4),
+        h = span(0.1, 0.4)
+      glass.quad(
+        [s * 3.512, y, z],
+        [s * 3.512, y, z + w],
+        [s * 3.512, y + h, z + w * 0.8],
+        [s * 3.512, y + h, z + 0.05],
+        mix(0x6a8a5e, 0x8a9660, r()),
+        [s, 0, 0],
+      )
+    }
+    for (let i = 0; i < 20; i++) {
+      const c: Vec = [s * 3.515, span(0.6, 2.7), 17.4 + r() * 9.2]
+      for (let k = 0; k < 4; k++) {
+        const a = r() * tau,
+          l = span(0.15, 0.4)
+        m.rod(c, offset(c, 0, Math.sin(a) * l, Math.cos(a) * l), 0.004, 0.003, 0xcfd8cc, 3)
+      }
+    }
+    for (let i = 0; i < 26; i++) {
+      const y = [1.24, 2.11, 2.98][i % 3],
+        z0 = 17 + r() * 9.8
+      glass.leaf(
+        [s * 3.5, y, z0],
+        [s * 3.5, y, z0 + span(0.08, 0.16)],
+        [s * 3.5, y - span(0.12, 0.3), z0 + 0.05],
+        0xbdd0c3,
+        [s, 0, 0],
+      )
+    }
+    // Low brick/concrete sill with moss.
+    for (let z = 17; z < 27; z += 0.5) {
+      m.box(s * 3.62, 0.12, z + 0.25, 0.3, span(0.18, 0.34), 0.49, mix(0x7a6c5d, 0x8e7a63, r()))
+      if (r() < 0.6) m.clump([s * 3.78, 0.1, z + r() * 0.5], span(0.14, 0.3), 0.1, span(0.15, 0.3), moss, 5)
+    }
+    // Climbers on outside wall and roof.
+    for (let i = 0; i < 8; i++)
+      vine([s * 3.66, 0, 17.4 + i * 1.15 + r() * 0.5], [0, 0.22, 0], 8 + Math.floor(r() * 4), 0.2)
+    for (let i = 0; i < 6; i++)
+      vine([s * 3.42, 0.35, 17.6 + i * 1.6 + r()], [0, 0.24, 0], 6 + Math.floor(r() * 4), 0.2)
+    for (let i = 0; i < 7; i++) {
+      const z = 17.3 + r() * 9.4
+      vine([s * 3.55, 3.02, z], [-s * 0.4375, 0.17, 0.02], 4 + Math.floor(r() * 5), 0.12)
+    }
+    // Front/back gables.
+    for (let i = 0; i < 5; i++) {
+      vine([s * (1.7 + r() * 1.7), 0, 16.88], [0, 0.23, 0], 7 + Math.floor(r() * 5), 0.2)
+      vine([s * (1.7 + r() * 1.7), 0, 27.12], [0, 0.23, 0], 6 + Math.floor(r() * 5), 0.2)
+    }
+    for (const z of [16.95, 27.05])
+      m.clump([s * 3.45, 3.05, z], 0.32, 0.2, 0.2, mix(0x3d5a2c, 0x6c7d35, r()), 6)
+  }
+  // Interior floor: cracked slabs, spilled soil, weeds, glass under open bays.
+  for (let z = 17.3; z < 26.7; z += 0.72)
+    for (const x of [-0.3, 0.3]) {
+      if (r() < 0.12) continue
+      const cx = x + (r() - 0.5) * 0.08,
+        cz = z + r() * 0.06
+      m.quad(
+        [cx - 0.27, 0.016, cz - 0.31],
+        [cx - 0.27, 0.016, cz + 0.31],
+        [cx + 0.27, 0.016, cz + 0.31],
+        [cx + 0.27, 0.016, cz - 0.31],
+        mix(0x6b665a, 0x8a7e68, r()),
+        [0, 1, 0],
+      )
+    }
+  for (let i = 0; i < 40; i++) {
+    const s = r() < 0.5 ? -1 : 1,
+      x = s * span(0.7, 2.5),
+      z = 17.3 + r() * 9.4,
+      w = span(0.2, 0.5)
+    m.leaf([x, 0.014, z], [x + w, 0.014, z + 0.05], [x + w * 0.4, 0.014, z + w], mix(soil, 0x6a553a, r()))
+    if (r() < 0.55) tuft(x + 0.1, z + 0.1, span(0.2, 0.5), 0x55703a)
+  }
+  for (let i = 0; i < 160; i++) {
+    const x = span(-3.2, 3.2),
+      z = 17.3 + r() * 9.4
+    glass.leaf(
+      [x, 0.02, z],
+      [x + span(0.05, 0.14), 0.02, z + span(0, 0.1)],
+      [x + 0.03, 0.02, z + span(0.08, 0.22)],
+      0xc4d4c6,
+    )
+  }
+  for (const s of [-1, 1])
+    for (let j = 0; j < 10; j++) {
+      if (j === 1 || j === 5) continue
+      tuft(s * 2.98 + (r() - 0.5) * 0.6, 17.5 + j + r() * 0.8, span(0.25, 0.6), 0x55703a, 0.37)
+      if (r() < 0.5) m.clump([s * 2.45, 0.05, 17.5 + j + r()], span(0.1, 0.2), 0.06, 0.12, soil, 5)
+    }
+  // Yard: leaning door, brick pile, barrels, glass stack, compost.
+  m.quad([1.8, 0, 16.5], [2.8, 0, 16.5], [2.8, 2.0, 16.88], [1.8, 2.0, 16.88], timber, [0, 0, -1], 0x5a4533)
+  for (const x of [2.1, 2.45, 2.75]) m.rod([x, 0.02, 16.49], [x, 2.0, 16.86], 0.025, 0.025, 0x4d3a2a, 4)
+  for (let i = 0; i < 24; i++) {
+    const lv = Math.floor(i / 8),
+      k = i % 8
+    m.box(
+      -4.6 + (k % 4) * 0.24 + (lv % 2) * 0.1,
+      0.05 + lv * 0.1,
+      24 + Math.floor(k / 4) * 0.12,
+      0.22,
+      0.09,
+      0.1,
+      mix(0x7a4a38, 0x9a6045, r()),
+    )
+  }
+  m.rod([4.7, 0, 20.3], [4.7, 0.9, 20.3], 0.34, 0.34, 0x7a4a30, 12)
+  for (const y of [0.2, 0.7]) m.rod([4.7, y, 20.3], [4.7, y + 0.04, 20.3], 0.355, 0.355, 0x4d4036, 12)
+  m.rod([4.7, 0.9, 20.3], [4.7, 0.91, 20.3], 0.3, 0.3, 0x2a2420, 12)
+  m.rod([5.2, 0.3, 23.5], [6.1, 0.3, 23.9], 0.3, 0.3, 0x6c5a44, 12)
+  for (let i = 0; i < 4; i++) {
+    const z = 25.0 + i * 0.12
+    glass.quad(
+      [3.85 + i * 0.03, 0, z],
+      [3.85 + i * 0.03, 0, z + 0.8],
+      [3.72 + i * 0.03, 1.2, z + 0.8],
+      [3.72 + i * 0.03, 1.2, z],
+      0xa5c3b3,
+      [1, 0, 0],
+    )
+  }
+  for (let i = 0; i < 9; i++)
+    m.clump(
+      [5.0 + r() * 0.8, 0.2 + (i % 3) * 0.05, 21.5 + r() * 0.9],
+      span(0.25, 0.5),
+      0.22,
+      span(0.25, 0.45),
+      mix(soil, 0x6a553a, r()),
+      6,
+    )
+  // Brambles and weedy thickets framing the sides.
+  for (const [bx, bz] of [
+    [-5.8, 15.5],
+    [-6.8, 18],
+    [5.6, 15.2],
+    [6.4, 19],
+    [5.9, 26],
+    [-5.6, 27.5],
+    [-6.2, 22],
+    [6.8, 23.5],
+  ])
+    for (let i = 0; i < 6; i++) {
+      const x = bx + (r() - 0.5) * 1.6,
+        z = bz + (r() - 0.5) * 1.6
+      for (let j = 0; j < 4; j++)
+        leaves.plant(
+          1,
+          [x, -0.12, z],
+          [x + 0.09, span(0.6, 1.08), z + 0.12],
+          r() * tau,
+          span(0.71, 1.15),
+          mix(0x34502a, 0x59702f, r()),
+          0.5,
+        )
+      leaves.plant(0, [x, 0.4, z], [x + span(-0.4, 0.4), 0.7, z + span(-0.4, 0.4)], r() * tau, 0.5, leafCol())
+      if (r() < 0.5)
+        m.clump([x + 0.1, 0.65, z + 0.2], 0.035, 0.035, 0.035, r() < 0.5 ? 0x2a1f2e : 0x7a2030, 4)
+    }
+  // Perimeter weeds, kept off the door approach.
+  for (let i = 0; i < 260; i++) {
+    const x = span(-7.2, 7.2),
+      z = span(12.5, 29.5)
+    if (Math.abs(x) < 3.7 && z > 16.8 && z < 27.2) continue
+    if (Math.abs(x) < 2 && z < 17) continue
+    tuft(x, z, span(0.2, 0.7), mix(0x4a6a32, 0x7a8a40, r()))
+  }
+  // Collapsed wire fence running west from the standing section.
+  const fx = [-3.5, -4.55, -5.6, -6.65, -7.7],
+    lean = [0, 0.06, 0.22, 0.5, 1.2],
+    hts = [1.18, 1.1, 0.95, 0.62, 0.22]
+  const pp = (i: number, f: number): Vec => [fx[i] - lean[i] * 0.4 * f, hts[i] * f, 13 + lean[i] * 0.5 * f]
+  for (let i = 1; i < fx.length; i++) {
+    m.rod(pp(i, 0), pp(i, 1), 0.055, 0.05, timber, 5)
+    for (const f of [0.15, 0.38, 0.62, 0.85, 1]) {
+      const a = pp(i - 1, f),
+        b = pp(i, f),
+        sag = 0.04 + r() * 0.08 + i * 0.03
+      let prev = a
+      for (let k = 1; k <= 4; k++) {
+        const t = k / 4
+        const p: Vec = [
+          a[0] + (b[0] - a[0]) * t,
+          a[1] + (b[1] - a[1]) * t - 4 * sag * t * (1 - t),
+          a[2] + (b[2] - a[2]) * t,
+        ]
+        m.rod(prev, p, 0.006, 0.006, 0x605847, 3)
+        prev = p
+      }
+    }
+    for (let k = 1; k < 4; k++) {
+      const t = k / 4
+      const a = pp(i - 1, 0.15),
+        b = pp(i - 1, 1),
+        c = pp(i, 0.15),
+        d = pp(i, 1)
+      m.rod(
+        [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t, 13],
+        [b[0] + (d[0] - b[0]) * t, b[1] + (d[1] - b[1]) * t - 0.05, 13],
+        0.005,
+        0.005,
+        0x605847,
+        3,
+      )
+    }
+  }
+  for (let i = 0; i < 8; i++) {
+    const x = span(-8.3, -6.4),
+      z = 12.6 + r() * 1.2
+    m.rod([x, 0.02, z], [x + span(-0.6, 0.6), 0.04, z + span(-0.5, 0.5)], 0.007, 0.007, 0x605847, 3)
+  }
+  for (let i = 0; i < 6; i++) vine([-3.5 - i * 0.9, 0, 13.05], [-0.04, 0.2, 0], 5, 0.14)
 }

@@ -1,3 +1,4 @@
+import { brambles } from './environment/bramble'
 import { west } from './environment/west'
 import { towpath } from './environment/towpath'
 import { Glass } from './environment/glass'
@@ -61,14 +62,15 @@ function ground(m: Batch) {
         Math.sin(z * 2.35 - x * 1.48) * 0.14 +
         Math.cos(z * 4 + x) * 0.06 +
         rand() * 0.28
-      const wet = clamp(0.65 + patch)
-      const dirt = mix(0x655244, 0x92755b, wet)
-      const grass = mix(0x445431, 0x899044, wet)
-      let color = mix(dirt, grass, clamp(0.48 + verge * 1.48 + patch * 0.85))
-      if (indoor(x, z)) color = shade(0x71624e, 0.82 + patch * 0.37)
+      const vergeMix = indoor(x, z) ? 0 : clamp(0.46 + verge * 1.3 + patch * 0.72)
       const edge = Math.min(Math.hypot(x - 4.8, z - 2.8), Math.hypot(x + 3.1, z - 1.6))
       const contact = 0.67 + 0.33 * clamp((edge - 0.44) * 0.46)
-      const k = m.vertex([x, 0, z], up, shade(color, contact * (0.92 + rand() * 0.13)))
+      // R stores contact shading, G is the grass blend and B is reserved.
+      const color =
+        (Math.round(255 * contact * (0.9 + rand() * 0.1)) << 16) |
+        (Math.max(1, Math.round(vergeMix * 255)) << 8) |
+        255
+      const k = m.vertex([x, 0, z], up, color)
       if (i > 0 && j > 0) m.join(k, k - (nx + 1), k - (nx + 2), k - 1)
     }
   m.box(-33, -0.15, 23, 84, 0.19, 96, 0x607041)
@@ -96,7 +98,7 @@ function meadow(m: Batch, leaves: Leaves) {
     const patch = Math.sin(z * 0.7 + x) * 0.16 + Math.sin(x * 0.6 - z) * 0.12 + rand() * 0.42
     const c = mix(0x405a29, 0xa7a744, clamp(patch + 0.26))
     const tall = x > 8.1 && x < 8.95
-    const h = (0.13 + rand() * 0.22) * (0.39 + clamp(d) * 0.82) * (tall ? 2.36 : 1)
+    const h = (0.09 + rand() * 0.22) * (0.39 + clamp(d) * 0.82) * (tall ? 2.36 : 1)
     const angle = rand() * tau
     if (h > 0.08)
       for (let j = 0; j < 2; j++) {
@@ -104,9 +106,9 @@ function meadow(m: Batch, leaves: Leaves) {
         leaves.plant(
           3,
           offset(p, 0, -0.019, 0),
-          offset(p, 0.035, h * 0.92, 0),
+          offset(p, Math.sin(angle) * 0.079, h * 0.92, 0),
           t,
-          0.23 + h * 0.65,
+          0.37 + h * 1.07,
           shade(c, 1.26),
           0.64,
         )
@@ -119,26 +121,9 @@ function meadow(m: Batch, leaves: Leaves) {
       for (let j = 0; j < 3; j++) {
         const t = offset(p, rand() * 0.26 - 0.13, h * 0.85 + rand() * 0.14, rand() * 0.26 - 0.13)
         m.rod(p, t, 0.006, 0.005, 0x6b8331, 3)
-        m.clump(t, 0.044, 0.024, 0.044, rand() < 0.8 ? 0xf8edcc : 0xf9bd29, 5)
+        m.clump(t, 0.021, 0.012, 0.021, rand() < 0.8 ? 0xf8edcc : 0xf9bd29, 5)
       }
     }
-  }
-  for (const [x, z, r] of [
-    [-0.48, 4.15, 0.42],
-    [-0.32, 4.6, 0.18],
-    [-1.69, 9.4, 0.31],
-    [0.6, 15.4, 0.67],
-  ]) {
-    for (let k = 0; k < 8; k++)
-      m.clump(
-        [x + rand() * r, 0.003, z + rand() * r * 1.7],
-        r * (0.3 + rand() * 0.56),
-        0.003,
-        r * 0.62,
-        0x7c8884,
-        9,
-      )
-    for (let k = 0; k < 8; k++) m.box(x + rand() * r, 0.007, z + rand() * r, r * 0.28, 0.004, 0.012, 0xbec5ba)
   }
 }
 
@@ -155,8 +140,8 @@ function shrub(m: Batch, leaves: Leaves, center: Vec, r: number, rand: () => num
     const p = offset(center, r * u * dr * 0.71, r * b * 0.74, r * v * dr * 0.71)
     const col = mix(base, 0xa0ad4a, b * 0.3 + rand() * 0.31)
     const side = rand() * tau
-    const scale = near ? 0.92 : r * 1.12
-    if (i % 2 === 0 || !near)
+    const scale = near ? 0.68 : r * 1.12
+    if (!near || i % 4 === 0)
       leaves.plant(1, offset(p, 0, -scale * 0.48, 0), offset(p, 0, scale * 0.48, 0), side, scale, col, 0.64)
     if (!near) continue
     const tip = offset(p, u * dr * 0.65, b * 0.38 + 0.03, v * dr * 0.65)
@@ -180,9 +165,9 @@ function shrub(m: Batch, leaves: Leaves, center: Vec, r: number, rand: () => num
       leaves.plant(
         0,
         root,
-        offset(root, u * 0.32 + 0.23 - rand() * 0.46, 0.48 - rand() * 0.92, v * 0.32 + 0.23 - rand() * 0.46),
+        offset(root, u * 0.32 + 0.23 - rand() * 0.46, 0.38 - rand() * 0.72, v * 0.32 + 0.23 - rand() * 0.46),
         a + Math.PI / 2 + rand() * 1.8 - 0.9,
-        0.43 + rand() * 0.28,
+        0.32 + rand() * 0.23,
         shade(col, 0.94 + rand() * 0.21),
       )
     }
@@ -318,7 +303,10 @@ function willow(m: Batch, leaves: Leaves, solid: Obstacle) {
       }
       for (let k = 0; k < 5; k++) {
         const start = offset(center, rand() * 1.6 - 0.8, 0.17, rand() * 1.64 - 0.82)
-        const len = Math.min(start[1] - (Math.abs(start[0]) < 1.9 ? 3.4 : 2.27), 1.3 + rand() * 2.2)
+        // Clip the hanging fronds above the central view down the path.
+        const overPath = Math.abs(start[0]) < 1.9
+        const clearance = Math.abs(start[0] - 1.84) < 0.64 ? 4.12 : overPath ? 3.4 : 2.27
+        const len = Math.min(start[1] - clearance, 1.3 + rand() * 2.2)
         if (len <= 0) continue
         fronds(leaves, start, len, rand() * tau, mix(0x556e2e, 0x9ca842, rand()))
       }
@@ -330,7 +318,7 @@ function willow(m: Batch, leaves: Leaves, solid: Obstacle) {
     fronds(
       leaves,
       [x, 3.86, 4.64 + rand() * 0.74],
-      0.61 + rand() * 0.56,
+      (0.61 + rand() * 0.56) * (x > 0.58 ? 0.44 : 1),
       rand() * 2 - 0.93,
       mix(0x526324, 0xacb445, rand()),
     )
@@ -402,7 +390,7 @@ function woodland(m: Batch, far: Batch, leaves: Leaves, solid: Obstacle) {
     [-13, 17, 7.2],
     [-7, 26, 6.1],
     [7.8, 11, 6.1],
-    [7, 29, 7.43],
+    [7.8, 29, 4.42],
     [-14, -3, 7.5],
     [5, -5, 7.2],
   ])
@@ -506,15 +494,30 @@ export function buildWorld(scene: Scene, solid: Obstacle) {
   meadow(m, leaves)
   m.finish(scene, 'detail')
   greenhouse(m, glass, leaves, solid)
-  west(m, leaves, solid)
+  m.finish(scene, 'greenhouse')
+  const vehicles = new Batch()
+  const masonry = new Batch()
+  const panes = new Batch()
+  west(m, vehicles, masonry, panes, leaves, solid)
+  vehicles.finish(scene, 'vehicles')
   towpath(m, leaves, solid)
   m.finish(scene, 'structures')
   glass.finishGlass(scene)
   woodland(m, far, leaves, solid)
-  willow(m, leaves, solid)
-  leaves.finishLeaves(scene)
+  m.finish(scene, 'woodland')
+  brambles(m)
+  m.finish(scene, 'brambles')
+  const canopy = new Leaves()
+  willow(m, canopy, solid)
+  const foliage = leaves.finishLeaves(scene)
+  const crown = canopy.mesh(scene, 'canopy')
+  crown.material?.dispose()
+  crown.material = foliage
+  crown.freezeWorldMatrix()
   m.finish(scene, 'trees')
-  district(far)
+  district(far, masonry, panes)
+  masonry.finish(scene, 'masonry')
+  panes.finish(scene, 'panes')
   far.finish(scene, 'distant')
   solid(13, 15, 8, 96, 0.1)
 }
